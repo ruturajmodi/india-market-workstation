@@ -1,12 +1,13 @@
 {
   "name": "india-market-workstation",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "Personal Indian Stock Market Intelligence & Trading Workstation (Phase 0 Foundation)",
+  "description": "Personal Indian Stock Market Intelligence & Trading Workstation (v1.0.0 Production Release)",
   "scripts": {
     "install:all": "npm --prefix frontend install && npm --prefix backend install",
     "dev:frontend": "npm --prefix frontend run dev",
     "dev:backend": "npm --prefix backend run dev",
+    "test": "npm --prefix frontend run test",
     "build:frontend": "npm --prefix frontend run build",
     "build:backend": "npm --prefix backend run build",
     "build": "npm run build:frontend && npm run build:backend",

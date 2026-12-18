@@ -22,6 +22,7 @@ import { LiveBrokerPanel } from '../components/positions/LiveBrokerPanel';
 import { RiskManagementPanel } from '../components/positions/RiskManagementPanel';
 import { ApiHealthMonitorPanel } from '../components/settings/ApiHealthMonitorPanel';
 import { NotificationSettingsPanel } from '../components/settings/NotificationSettingsPanel';
+import { SystemQaSuitePanel } from '../components/settings/SystemQaSuitePanel';
 import { WatchlistManagerPanel } from '../components/settings/WatchlistManagerPanel';
 import { StrategyLibraryPanel } from '../components/signals/StrategyLibraryPanel';
 import { SystemDiagnosticsPage } from './SystemDiagnosticsPage';
@@ -33,6 +34,7 @@ type SettingsTab =
   | 'charts_notifications'
   | 'backup_version'
   | 'api_health'
+  | 'qa_suite'
   | 'diagnostics';
 
 interface SettingsPageProps {
@@ -174,9 +176,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           .join(',')
       );
       // UTF-8 BOM for clean Excel compatibility
-      const csvContent = `﻿${headers.join(',')}
-${rows.join('
-')}`;
+      const csvContent = `\uFEFF${headers.join(',')}\n${rows.join('\n')}`;
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -221,6 +221,7 @@ ${rows.join('
     { id: 'charts_notifications', label: 'Charts, Theme & Notifications' },
     { id: 'backup_version', label: 'Backup, Export & Version' },
     { id: 'api_health', label: 'API Health Monitor' },
+    { id: 'qa_suite', label: 'QA & Acceptance (Phase 9)' },
     { id: 'diagnostics', label: 'System Diagnostics' },
   ];
 
@@ -612,7 +613,10 @@ ${rows.join('
         />
       ) : null}
 
-      {/* TAB 7: PHASE 0 SYSTEM DIAGNOSTICS SUITE */}
+      {/* TAB 7: PHASE 9 QA & ACCEPTANCE SUITE */}
+      {activeTab === 'qa_suite' ? <SystemQaSuitePanel /> : null}
+
+      {/* TAB 8: PHASE 0 SYSTEM DIAGNOSTICS SUITE */}
       {activeTab === 'diagnostics' ? (
         <SystemDiagnosticsPage
           sessionInfo={sessionInfo}

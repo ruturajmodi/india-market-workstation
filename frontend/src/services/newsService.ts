@@ -14,6 +14,10 @@ const SECTOR_KEYWORDS: Array<{ sector: string; keywords: string[] }> = [
   { sector: 'NIFTY INFRA', keywords: ['infra', 'l&t', 'cement', 'defence', 'railway', 'telecom'] },
 ];
 
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function enrichArticleTags(article: NewsArticle): NewsArticle {
   if (article.relevantSymbols.length > 0 && article.relevantSector) return article;
 
@@ -21,14 +25,14 @@ function enrichArticleTags(article: NewsArticle): NewsArticle {
   const lower = article.headline.toLowerCase();
   const symbols = new Set<string>(article.relevantSymbols);
 
-  if (/NIFTY/.test(upper)) symbols.add('NIFTY 50');
-  if (/BANK\s*NIFTY/.test(upper)) symbols.add('BANK NIFTY');
-  if (/SENSEX/.test(upper)) symbols.add('SENSEX');
+  if (/\bNIFTY\b/.test(upper)) symbols.add('NIFTY 50');
+  if (/\bBANK\s*NIFTY\b/.test(upper)) symbols.add('BANK NIFTY');
+  if (/\bSENSEX\b/.test(upper)) symbols.add('SENSEX');
 
   for (const s of NSE_STOCKS) {
     if (symbols.size >= 3) break;
-    const esc = s.symbol.replace(/[.*+?^${}()|[\]\]/g, '\$&');
-    if (new RegExp(`\b${esc}\b`).test(upper) || (s.name.length >= 5 && upper.includes(s.name.toUpperCase()))) {
+    const esc = escapeRegExp(s.symbol);
+    if (new RegExp(`\\b${esc}\\b`).test(upper) || (s.name.length >= 5 && upper.includes(s.name.toUpperCase()))) {
       symbols.add(s.symbol);
     }
   }

@@ -1,32 +1,71 @@
-# India Market Intelligence & Trading Workstation
+# India Market Intelligence & Trading Workstation (`v1.0.0`)
 
-Personal-use, installable PWA and modular Indian stock market analysis & trading workstation built with **React + Vite + TypeScript** (frontend), **Node.js + Express + TypeScript** (backend), and a serverless **Cloudflare Worker** (`worker/option-chain-worker.js`).
+A personal-use, fast, responsive, installable **Progressive Web App (PWA)** and modular full-stack Indian stock market intelligence, technical analysis, F&O option chain, paper trading, and quantitative backtesting workstation.
 
-> **Current Status:** **Phase 8 Complete** (All 12 Application Modules Active: Verified Indian RSS News & Events across 7 Scrollable Categories, 9-Type Alert Engine with Modular In-App/Browser/Telegram/Webhook Channels, Unified 12-Area Settings Workstation & Enhanced API Health Monitoring).
-> Only **Phase 9 (Final Integration, Testing & Deployment Sign-Off)** remains.
-
----
-
-## Implemented Phases (0 – 8)
-
-- **Phase 0:** React + Vite + TypeScript PWA shell, Node.js backend separation, IndexedDB + LocalStorage, IST session engine, GitHub Actions CI/CD.
-- **Phase 1:** Customizable Index Cards watchbar, FII/DII Cash Activity, 10-timeframe chart with 12 non-reloading indicators, Market Overview & Rule-Based Commentary.
-- **Phase 2:** 12-sector Squarified Treemap, Sector drill-down, 4-mode Stock Heatmap across 7 filters, 7 configurable Top Movers panels.
-- **Phase 3:** 19 predefined technical scanner filters, custom rule builder + saved scans, expandable Stock Analysis chart with S/R lines, Signal markers, drawings & risk sizing.
-- **Phase 4:** 11-strategy Trading Signal Engine, HTF confirmation, 10-pillar transparent quality scoring, 10-gate rejection checklist, ATR + structure ₹0.05-tick SL/T1–T3 planning.
-- **Phase 5:** Paper vs. Live separation, realistic slippage & NSE charges, risk circuit breakers, Emergency Kill Switch, 11-strategy Auto-Paper runner, Trade Journal & live broker architecture.
-- **Phase 6:** All-Stocks NSE/BSE Option Chain (210+ built-in + dynamic `NSE.json.gz` master via API or Cloudflare Worker), PCR, Max Pain, 12-preset Payoff Builder & dual-chart Option Trade Analysis.
-- **Phase 7:** Non-repainting Backtesting Engine, Setup × SL/TP1/TP2/TP3/No-Touch Signal Outcome Table with MFE/MAE, Trading Analytics & Monthly P&L Calendar with verified 2026 NSE holidays.
-- **Phase 8 — News, Events, Alerts & Settings:**
-  - **Verified News & Events (`NewsEventsPage`, `newsService.ts`):** Scrollable 7 categories (**Stocks, Policies, RBI, Coming up, Corporate results, Economic events, Global markets**) powered by genuine official RSS feeds (RBI Press Releases & Notifications, Economic Times, Livemint Markets/Companies/News) via Backend or Cloudflare Worker. Never fabricates news; tags relevant stocks & sectors with direct links to original articles.
-  - **9-Type Alert Engine & Modular Channels (`alertEngine.ts`, `AlertsManagerSection.tsx`):** Price, % Movement, Volume Surge, VWAP Breakout, ORB, EMA Crossover, Support/Resistance, Strategy Signal, and Position SL/TP alerts — delivering via **In-App Toasts + Bell Badge**, **Browser Notifications**, **Server/Worker Telegram Bot** (tokens kept strictly server-side), and **Custom Webhook**.
-  - **Unified 12-Area Settings & API Health Monitor (`SettingsPage.tsx`, `ApiHealthMonitorPanel.tsx`):** Data Providers & Worker, Live Broker Connection, Watchlist Manager, Strategy & Risk Settings, Chart/Theme/Notification Preferences, Full JSON Backup Export/Import + Trade Journal CSV Export, Application Version, and Provider-level API Health Monitoring (connection status, IST update time, data delay, request status, and errors).
+Built with **React 18 + Vite 5 + TypeScript 5** (`frontend/`), **Node.js + Express + TypeScript** (`backend/`), and an optional zero-cost serverless **Cloudflare Worker** (`worker/option-chain-worker.js`) for live All-Stocks NSE/BSE Option Chains, verified RSS news, and Telegram alerts.
 
 ---
 
-## Updating Your App via GitHub Desktop
+## Complete Feature Matrix (All 12 Modules Live)
 
-1. Extract `india-market-workstation-phase8.zip`.
-2. Copy all files from the extracted `india-market-workstation` folder into your local GitHub Desktop repository folder (replace existing files when prompted).
-3. In GitHub Desktop, commit with summary `Phase 8: News, Events, Alerts & Unified Settings` → **Commit to main** → **Push origin**.
-4. Wait ~2 minutes for GitHub Actions to build and deploy your updated PWA.
+| # | Module | Key Capabilities |
+| :- | :--- | :--- |
+| 1 | **Dashboard** | Scrollable customizable Index Cards (`NIFTY 50`, `BANK NIFTY`, `SENSEX`, `FINNIFTY`, `MIDCAP NIFTY`, `INDIA VIX`, `GIFT NIFTY`), FII/DII Cash Panel (NSE + manual EOD log), 10-timeframe chart with 12 non-reloading indicators, Market Breadth/Sectors Overview & Rule-Based Commentary |
+| 2 | **Markets** | Sortable NSE/BSE broad & sectoral index directory with one-click chart launch & live IST trading session telemetry |
+| 3 | **Heatmap** | 12-sector Squarified Treemap, Sector constituent drill-down, 4-mode Stock Heatmap (`Treemap / Grid / Bars / Table`) across 7 filters & 7 configurable Top Movers strips |
+| 4 | **Stock Scanner** | 19 predefined technical filters (VWAP, EMA 8/13/20/50, ORB, Volume, RSI, RS, S/R, Candlesticks), Custom Numerical Rule Builder & Saved Scans in IndexedDB |
+| 5 | **Stock Analysis** | Dedicated symbol workstation with expandable chart, S/R price lines, Signal markers, persistent horizontal drawing lines, Indicator Settings, Scalping/Intraday/Swing Playbooks, Risk/Reward Sizer, Verified RSS News, Option Chain jump & Watchlists |
+| 6 | **Trading Signals** | 11 independent strategies, lookahead-free Higher-Timeframe confirmation, 10-pillar transparent Quality Score (0–100, never win probability), 10-gate rejection checklist, ATR + structure ₹0.05-tick SL/T1–T3, strictly separated Confirmed vs. Provisional feeds |
+| 7 | **Positions (Paper & Live)** | Paper-first default (`LIVE` locked until backend auth + explicit opt-in), Market/Limit/SL/SL-M simulation with adverse slippage & NSE statutory charges, Partial & Target exits, Risk Circuit Breakers, Emergency Kill Switch, 11-strategy Auto-Paper runner, Automatic Trade Journal & Server-side Upstox Live Broker adapter |
+| 8 | **Options** | All-Stocks NSE/BSE Option Chain (210+ built-in + dynamic `NSE.json.gz` discovery via Backend API or Cloudflare Worker), PCR, exact Max Pain, OI buildup/unwinding, 12-preset Strategy Builder + Expiry/T+0 Payoff Graph & dual-chart Option Trade Analysis |
+| 9 | **Backtesting** | Non-repainting 11-strategy engine (bar `i` close → bar `i+1` open + slippage), Conservative SL-First simultaneous intrabar resolution, all 11 performance metrics, Equity Curve & Setup × `SL first / TP1 / TP2 / TP3 / No touch` Signal Outcome Table with MFE/MAE |
+| 10 | **News & Events** | Verified Indian RSS News across 7 scrollable categories (`Stocks`, `Policies`, `RBI`, `Coming up`, `Corporate results`, `Economic events`, `Global markets`) + 9-type Alert Engine with In-App, Browser, Telegram & Webhook channels |
+| 11 | **Analytics** | Paper Journal & Saved Backtest analytics: Daily/Weekly/Monthly P&L, Equity Curve & Max Drawdown, Strategy/Symbol/Long-Short/IST Time-of-Day breakdowns, R-Distribution & Monthly P&L Calendar with verified 2026 official NSE Holidays |
+| 12 | **Settings & QA** | Data Providers & Worker config, Live Broker status, Watchlist Manager, Strategy/Risk settings, Theme/Chart/Notification prefs, Full JSON Backup Export/Import, Trade Journal CSV export, API Health Monitor & Phase 9 Automated QA Suite |
+
+---
+
+## Quick Start — Option A: GitHub Pages (GitHub Desktop — No Terminal Required)
+
+1. Open **GitHub Desktop** and point to your repository folder (or create a new public repo named `india-market-workstation`).
+2. Copy all files from the extracted `india-market-workstation` folder into your repo folder (including `.github/workflows/deploy-pages.yml`).
+3. Commit to `main` and click **Push origin**.
+4. On GitHub.com, go to **Settings → Pages → Source** and choose **GitHub Actions**.
+5. Open the **Actions** tab and wait ~2 minutes for **Typecheck & Build Backend**, **Typecheck, Test & Build Frontend PWA**, and **Deploy to GitHub Pages** to turn green.
+6. Open your live URL `https://YOUR-USERNAME.github.io/india-market-workstation/` in Chrome (Android or Desktop) and tap **Install App** to install as a standalone PWA.
+
+---
+
+## Quick Start — Option B: Local Development (Windows / macOS / Linux)
+
+**Prerequisites:** Node.js `>= 20.x` and npm `>= 10.x`.
+
+```bash
+# 1. Install frontend & backend dependencies
+npm run install:all
+
+# 2. Create local environment files (NEVER commit .env to GitHub)
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
+
+# 3. Verify TypeScript, Automated Vitest Suite & Production Builds
+npm run typecheck
+npm run test
+npm run build
+
+# 4. Run Backend (Terminal 1) and Frontend (Terminal 2)
+npm run dev:backend
+npm run dev:frontend
+```
+
+Open **`http://localhost:5173`** in your browser.
+
+---
+
+## Documentation Index
+
+- **[Architecture Overview](docs/ARCHITECTURE.md)** — Frontend/Backend/Worker separation, IndexedDB v8 schema, quantitative engines, and PWA caching rules.
+- **[Environment Variables Reference](docs/ENVIRONMENT_VARIABLES.md)** — Every frontend, backend, GitHub Actions, and Cloudflare Worker variable.
+- **[API & Cloudflare Worker Configuration Guide](docs/API_CONFIGURATION_GUIDE.md)** — Step-by-step setup for Upstox API, Yahoo Finance delayed mode, Cloudflare Worker (All-Stocks Option Chain + RSS News + Telegram), and Live Broker safety.
+- **[Troubleshooting Guide](docs/TROUBLESHOOTING.md)** — Solutions for common CI, CORS, token expiry, PWA cache, and data backup issues.
+- **[Phase 9 QA & Acceptance Report](docs/PHASE9_QA_REPORT.md)** — Automated test coverage and final acceptance matrix.

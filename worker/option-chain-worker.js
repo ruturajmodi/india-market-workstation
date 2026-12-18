@@ -380,7 +380,7 @@ export default {
           {
             ok: true,
             service: 'india-market-workstation-option-chain-worker',
-            version: '1.1.0',
+            version: '1.2.0',
             telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID),
             configured: hasUpstox,
             providers: {

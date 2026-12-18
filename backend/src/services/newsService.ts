@@ -91,8 +91,11 @@ const SECTOR_KEYWORDS: Array<{ sector: string; keywords: string[] }> = [
 const STOCK_MATCHERS = NSE_EQUITY_UNIVERSE.map((eq) => ({
   symbol: eq.symbol,
   nameUpper: eq.displayName.toUpperCase(),
-  shortName: eq.displayName.split(' ')[0].toUpperCase(),
 }));
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 function decodeXmlEntities(text: string): string {
   return text
@@ -108,29 +111,29 @@ function decodeXmlEntities(text: string): string {
 }
 
 function extractTag(block: string, tag: string): string {
-  const re = new RegExp(`<${tag}[^>]*>([\s\S]*?)<\/${tag}>`, 'i');
+  const re = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i');
   const m = block.match(re);
   return m ? decodeXmlEntities(m[1]) : '';
 }
 
 function classifyArticle(headline: string, defaultCategory: NewsCategory): NewsCategory {
   const h = headline.toLowerCase();
-  if (defaultCategory === 'RBI' || /(rbi|reserve bank|mpc|repo rate|vrr|t-bill|sgb|monetary policy|crr|slr)/.test(h)) {
+  if (defaultCategory === 'RBI' || /\b(rbi|reserve bank|mpc|repo rate|vrr|t-bill|sgb|monetary policy|crr|slr)\b/.test(h)) {
     return 'RBI';
   }
-  if (/(q1|q2|q3|q4|quarterly result|earnings|net profit|revenue rises|revenue falls|ebitda|dividend|buyback|board meet|agm|results)/.test(h)) {
+  if (/\b(q1|q2|q3|q4|quarterly result|earnings|net profit|revenue rises|revenue falls|ebitda|dividend|buyback|board meet|agm|results)\b/.test(h)) {
     return 'CORPORATE_RESULTS';
   }
-  if (/(upcoming|ipo opens|ipo|next week|to consider|scheduled|ahead of|coming up|to announce|calendar|listing)/.test(h)) {
+  if (/\b(upcoming|ipo opens|ipo|next week|to consider|scheduled|ahead of|coming up|to announce|calendar|listing)\b/.test(h)) {
     return 'COMING_UP';
   }
-  if (/(us fed|fomc|wall street|nasdaq|dow jones|s&p 500|nikkei|hang seng|china|europe|brent crude|dollar index|us treasury|tariff|global)/.test(h)) {
+  if (/\b(us fed|fomc|wall street|nasdaq|dow jones|s&p 500|nikkei|hang seng|china|europe|brent crude|dollar index|us treasury|tariff|global)\b/.test(h)) {
     return 'GLOBAL_MARKETS';
   }
-  if (/(gdp|cpi|wpi|inflation|iip|pmi|trade deficit|gst collection|fiscal|exports|imports|unemployment|macro)/.test(h)) {
+  if (/\b(gdp|cpi|wpi|inflation|iip|pmi|trade deficit|gst collection|fiscal|exports|imports|unemployment|macro)\b/.test(h)) {
     return 'ECONOMIC_EVENTS';
   }
-  if (/(sebi|finance ministry|budget|government|policy|cabinet|tax|customs duty|pli scheme|regulation|circular|amendment)/.test(h)) {
+  if (/\b(sebi|finance ministry|budget|government|policy|cabinet|tax|customs duty|pli scheme|regulation|circular|amendment)\b/.test(h)) {
     return 'POLICIES';
   }
   return defaultCategory;
@@ -141,13 +144,13 @@ function tagSymbolsAndSector(headline: string): { symbols: string[]; sector: str
   const lower = headline.toLowerCase();
   const symbols: string[] = [];
 
-  if (/NIFTY/.test(upper)) symbols.push('NIFTY 50');
-  if (/BANK\s*NIFTY/.test(upper)) symbols.push('BANK NIFTY');
-  if (/SENSEX/.test(upper)) symbols.push('SENSEX');
+  if (/\bNIFTY\b/.test(upper)) symbols.push('NIFTY 50');
+  if (/\bBANK\s*NIFTY\b/.test(upper)) symbols.push('BANK NIFTY');
+  if (/\bSENSEX\b/.test(upper)) symbols.push('SENSEX');
 
   for (const m of STOCK_MATCHERS) {
     if (symbols.length >= 3) break;
-    const symRe = new RegExp(`\b${m.symbol.replace(/[.*+?^${}()|[\]\]/g, '\$&')}\b`);
+    const symRe = new RegExp(`\\b${escapeRegExp(m.symbol)}\\b`);
     if (symRe.test(upper) || (m.nameUpper.length >= 5 && upper.includes(m.nameUpper))) {
       symbols.push(m.symbol);
     }
@@ -166,7 +169,7 @@ function tagSymbolsAndSector(headline: string): { symbols: string[]; sector: str
 
 function parseRssXml(xml: string, source: RssSourceDef): NewsArticle[] {
   const items: NewsArticle[] = [];
-  const itemMatches = xml.match(/<item[\s\S]*?<\/item>/gi) || [];
+  const itemMatches = xml.match(/<item\b[\s\S]*?<\/item>/gi) || [];
 
   for (let i = 0; i < Math.min(itemMatches.length, 20); i += 1) {
     const block = itemMatches[i];
@@ -223,7 +226,7 @@ export async function fetchVerifiedMarketNews(): Promise<NewsFeedResponse> {
       try {
         const resp = await fetch(src.url, {
           headers: {
-            'User-Agent': 'Mozilla/5.0 (compatible; IndiaMarketWorkstation/0.9)',
+            'User-Agent': 'Mozilla/5.0 (compatible; IndiaMarketWorkstation/1.0)',
             Accept: 'application/rss+xml, application/xml, text/xml, */*',
           },
           signal: controller.signal,
@@ -245,7 +248,6 @@ export async function fetchVerifiedMarketNews(): Promise<NewsFeedResponse> {
     })
   );
 
-  // Deduplicate by normalized headline & sort newest first
   const deduped = new Map<string, NewsArticle>();
   for (const art of allArticles) {
     const key = art.headline.toLowerCase().slice(0, 72);

@@ -50,8 +50,7 @@ export async function dispatchServerNotification(payload: {
       throw new Error('Telegram Bot is not configured in backend/.env (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID).');
     }
 
-    const text = `[IMW Alert] ${safeTitle}
-${safeBody}`;
+    const text = `[IMW Alert] ${safeTitle}\n${safeBody}`;
     const resp = await fetch(`https://api.telegram.org/bot${telegramBotToken}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

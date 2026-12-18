@@ -1,4 +1,4 @@
-name: CI & Deploy Frontend to GitHub Pages
+name: CI, Test & Deploy Frontend to GitHub Pages
 
 on:
   push:
@@ -41,7 +41,7 @@ jobs:
         run: npm run build
 
   build-frontend:
-    name: Typecheck & Build Frontend PWA
+    name: Typecheck, Test & Build Frontend PWA
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -61,7 +61,10 @@ jobs:
       - name: Typecheck frontend
         run: npm run typecheck
 
-      - name: Build frontend for GitHub Pages
+      - name: Run automated quantitative & safety tests
+        run: npm run test
+
+      - name: Build frontend PWA for GitHub Pages
         env:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || '' }}

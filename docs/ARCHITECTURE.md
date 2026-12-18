@@ -1,12 +1,13 @@
-# Workstation Architecture (Phases 0 – 8)
+# Workstation Architecture (`v1.0.0` Final Release)
 
-## 1. News & Events Architecture (Zero-Fabrication Policy)
-- **Backend (`backend/src/services/newsService.ts`) & Cloudflare Worker (`worker/option-chain-worker.js`):** Aggregate real XML RSS feeds from official Indian financial sources (`rbi.org.in`, `livemint.com`, `economictimes.indiatimes.com`), classify across 7 categories, tag matching NSE symbols/sectors, cache for 3–5 minutes, and link directly to original articles.
-- **Strict Honesty:** When offline or unconfigured, no synthetic headlines are ever generated; official exchange links are offered instead.
+## 1. Three-Tier Modular Design
+- **Frontend PWA (`frontend/`):** React 18 + Vite 5 + TypeScript 5 + `lightweight-charts` v4 + `idb` + `vite-plugin-pwa`. Deployable as a static HTTPS PWA to GitHub Pages. Contains zero private API keys or broker secrets.
+- **Node.js Backend (`backend/`):** Express + TypeScript API proxy with `helmet`, `cors`, `express-rate-limit`, and `node-cache`. Handles Upstox v2/v3 authentication, Yahoo Finance delayed adapter, dynamic `NSE.json.gz` F&O master discovery, verified RSS news aggregation, server-side Telegram/Webhook notifications, and isolated Live Broker order architecture (`ENABLE_LIVE_TRADING=false` by default).
+- **Cloudflare Worker (`worker/option-chain-worker.js`):** Optional zero-cost serverless edge proxy exposing `/health`, `/fno-underlyings`, `/option-chain`, `/news`, and `/notify/telegram` so the GitHub Pages PWA can stream live All-Stocks Option Chains, verified RSS news, and Telegram alerts without a local PC backend.
 
-## 2. Alert Engine & Modular Notification Channels
-- **Pure Evaluator (`frontend/src/utils/alertEngine.ts`):** Evaluates all 9 alert rule types (`PRICE`, `PERCENT_MOVE`, `VOLUME`, `VWAP_BREAKOUT`, `ORB`, `EMA_CROSSOVER`, `SUPPORT_RESISTANCE`, `STRATEGY_SIGNAL`, `POSITION_SL_TP`) with per-rule cooldown suppression.
-- **Modular Dispatcher (`frontend/src/services/notificationService.ts` + `backend/src/services/notificationService.ts`):** Routes alerts to In-App Toasts, Browser `Notification` API, server/worker-side Telegram Bot (`TELEGRAM_BOT_TOKEN` & `TELEGRAM_CHAT_ID` strictly in `.env` / Worker Secrets), and Custom Webhook (`CUSTOM_WEBHOOK_URL`).
+## 2. Offline & PWA Safety Guarantees
+- Workbox precaches the application shell (`js`, `css`, `html`, `png`, `svg`, `woff2`) with `registerType: 'prompt'` so updates notify the user without erasing IndexedDB data.
+- `/api/*` routes are strictly configured as `NetworkOnly`, and `MarketDataManager` actively withholds cached quotes when `navigator.onLine === false` so offline mode never displays old prices as live.
 
-## 3. Persistence Schema (`india_market_workstation_db`, v8)
-- Non-destructive v7 -> v8 migration upgrades `alerts` to typed `AlertRule` records and adds `alertHistory` (`AlertTriggerLog`), fully backed up via JSON Export/Import alongside Trade Journal CSV export.
+## 3. Persistence Schema (`india_market_workstation_db`, v8 — 13 Object Stores)
+`watchlists`, `indexCards`, `fiiDiiEntries`, `chartDrawings`, `customScans`, `tradingSignals`, `savedOptionStrategies`, `backtestRuns`, `paperOrders`, `paperTrades`, `paperPositions`, `tradeJournal`, `alerts`, `alertHistory`, `marketCache`, `appMeta` — with additive non-destructive migrations and full JSON Export/Import backup.
