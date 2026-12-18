@@ -10,6 +10,7 @@ interface MarketOverviewPanelsProps {
   loading: boolean;
   error: string | null;
   onSelectSymbol: (sym: string) => void;
+  onSelectStock?: (sym: string) => void;
 }
 
 function formatVolume(vol: number): string {
@@ -23,6 +24,7 @@ export const MarketOverviewPanels: React.FC<MarketOverviewPanelsProps> = ({
   loading,
   error,
   onSelectSymbol,
+  onSelectStock,
 }) => {
   const freshness = overview?.freshness || 'UNAVAILABLE';
 
@@ -150,7 +152,7 @@ export const MarketOverviewPanels: React.FC<MarketOverviewPanelsProps> = ({
             {overview.majorMovements.map((m) => {
               const up = m.changePercent >= 0;
               return (
-                <div key={m.symbol} className="kv-row">
+                <div key={m.symbol} className="kv-row" style={onSelectStock ? { cursor: "pointer" } : undefined} onClick={onSelectStock ? () => onSelectStock(m.symbol) : undefined}>
                   <div>
                     <strong style={{ fontSize: 13 }}>{m.symbol}</strong>
                     <div className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>

@@ -1,15 +1,19 @@
+import { NSE_SECTORS, NSE_STOCKS } from '../config/nseUniverse';
 import {
   CandlesResponse,
   FiiDiiDataset,
+  HeatmapSnapshot,
   MarketOverviewData,
   NormalizedCandle,
   NormalizedQuote,
+  SectorHeatmapItem,
+  StockHeatmapItem,
   Timeframe,
 } from '../types/market';
 
 /**
- * Deterministic DEMO dataset strictly for Phase 1 UI/UX & calculation verification
- * when no live broker API is connected yet. Every output is explicitly tagged `DEMO`.
+ * Deterministic DEMO dataset strictly for development & UI/calculation verification
+ * when no live broker API is connected. Every output is explicitly tagged `DEMO`.
  */
 function seededRandom(seed: number): () => number {
   let s = seed % 2147483647;
@@ -36,13 +40,81 @@ const DEMO_BASE_PRICES: Record<string, { price: number; pct: number; exchange: N
   'MIDCAP NIFTY': { price: 12944.15, pct: 0.42, exchange: 'NSE', vol: 0 },
   'INDIA VIX': { price: 13.42, pct: -3.85, exchange: 'NSE', vol: 0 },
   'GIFT NIFTY': { price: 24912.0, pct: 0.72, exchange: 'GLOBAL', vol: 0 },
-  'NIFTY IT': { price: 43210.5, pct: -0.45, exchange: 'NSE', vol: 0 },
-  'NIFTY AUTO': { price: 23890.2, pct: 1.24, exchange: 'NSE', vol: 0 },
-  'NIFTY PHARMA': { price: 22615.75, pct: 0.36, exchange: 'NSE', vol: 0 },
-  'NIFTY FMCG': { price: 58410.1, pct: -0.22, exchange: 'NSE', vol: 0 },
-  'NIFTY METAL': { price: 9642.8, pct: 1.52, exchange: 'NSE', vol: 0 },
-  'NIFTY ENERGY': { price: 39120.4, pct: 0.81, exchange: 'NSE', vol: 0 },
-  'NIFTY REALTY': { price: 1084.6, pct: -0.78, exchange: 'NSE', vol: 0 },
+  'NIFTY IT': { price: 43210.5, pct: -0.68, exchange: 'NSE', vol: 0 },
+  'NIFTY AUTO': { price: 23890.2, pct: 1.44, exchange: 'NSE', vol: 0 },
+  'NIFTY PHARMA': { price: 22615.75, pct: 0.48, exchange: 'NSE', vol: 0 },
+  'NIFTY FMCG': { price: 58410.1, pct: -0.31, exchange: 'NSE', vol: 0 },
+  'NIFTY METAL': { price: 9642.8, pct: 2.18, exchange: 'NSE', vol: 0 },
+  'NIFTY ENERGY': { price: 39120.4, pct: 0.86, exchange: 'NSE', vol: 0 },
+  'NIFTY REALTY': { price: 1084.6, pct: -1.42, exchange: 'NSE', vol: 0 },
+  'NIFTY MEDIA': { price: 1962.3, pct: -1.94, exchange: 'NSE', vol: 0 },
+  'NIFTY PSU BANK': { price: 7024.5, pct: 1.76, exchange: 'NSE', vol: 0 },
+  'NIFTY INFRA': { price: 9188.25, pct: 0.92, exchange: 'NSE', vol: 0 },
+  // Key NSE equities realistic reference prices (DEMO only)
+  HDFCBANK: { price: 1792.4, pct: 1.12, exchange: 'NSE', vol: 18900000 },
+  ICICIBANK: { price: 1348.2, pct: 1.84, exchange: 'NSE', vol: 17640100 },
+  KOTAKBANK: { price: 1842.6, pct: 0.46, exchange: 'NSE', vol: 4310000 },
+  AXISBANK: { price: 1178.9, pct: 0.94, exchange: 'NSE', vol: 9850000 },
+  INDUSINDBK: { price: 984.5, pct: -1.48, exchange: 'NSE', vol: 8920000 },
+  AUBANK: { price: 618.2, pct: 1.32, exchange: 'NSE', vol: 3420000 },
+  SBIN: { price: 864.9, pct: 1.92, exchange: 'NSE', vol: 23420900 },
+  BANKBARODA: { price: 254.6, pct: 2.14, exchange: 'NSE', vol: 18600000 },
+  PNB: { price: 108.4, pct: 1.48, exchange: 'NSE', vol: 31200000 },
+  CANBK: { price: 104.7, pct: 1.25, exchange: 'NSE', vol: 19400000 },
+  BAJFINANCE: { price: 7248.0, pct: 1.46, exchange: 'NSE', vol: 2150000 },
+  BAJAJFINSV: { price: 1684.5, pct: 0.88, exchange: 'NSE', vol: 2140000 },
+  JIOFIN: { price: 326.8, pct: 1.24, exchange: 'NSE', vol: 22800000 },
+  SHRIRAMFIN: { price: 3118.4, pct: 2.38, exchange: 'NSE', vol: 3180000 },
+  SBILIFE: { price: 1524.2, pct: -0.24, exchange: 'NSE', vol: 1210000 },
+  HDFCLIFE: { price: 648.9, pct: 0.31, exchange: 'NSE', vol: 2450000 },
+  TCS: { price: 4248.6, pct: -0.58, exchange: 'NSE', vol: 2820000 },
+  INFY: { price: 1924.1, pct: -1.14, exchange: 'NSE', vol: 9910300 },
+  HCLTECH: { price: 1882.4, pct: -0.42, exchange: 'NSE', vol: 2740000 },
+  WIPRO: { price: 304.2, pct: -1.62, exchange: 'NSE', vol: 12450000 },
+  TECHM: { price: 1712.8, pct: 0.34, exchange: 'NSE', vol: 2240000 },
+  LTIM: { price: 6184.0, pct: -0.92, exchange: 'NSE', vol: 680000 },
+  PERSISTENT: { price: 6320.5, pct: 1.78, exchange: 'NSE', vol: 1420000 },
+  RELIANCE: { price: 1294.6, pct: 0.88, exchange: 'NSE', vol: 13650000 },
+  NTPC: { price: 378.4, pct: 1.56, exchange: 'NSE', vol: 18900000 },
+  ONGC: { price: 262.8, pct: 0.72, exchange: 'NSE', vol: 15800000 },
+  POWERGRID: { price: 328.1, pct: 0.45, exchange: 'NSE', vol: 11200000 },
+  COALINDIA: { price: 416.5, pct: 1.12, exchange: 'NSE', vol: 9600000 },
+  BPCL: { price: 304.9, pct: -0.38, exchange: 'NSE', vol: 6800000 },
+  'M&M': { price: 3142.5, pct: 2.68, exchange: 'NSE', vol: 5420400 },
+  MARUTI: { price: 11420.0, pct: 0.94, exchange: 'NSE', vol: 520000 },
+  TATAMOTORS: { price: 814.2, pct: 1.72, exchange: 'NSE', vol: 17800000 },
+  'BAJAJ-AUTO': { price: 9180.5, pct: 1.18, exchange: 'NSE', vol: 495000 },
+  EICHERMOT: { price: 4862.0, pct: 0.74, exchange: 'NSE', vol: 610000 },
+  HEROMOTOCO: { price: 4618.4, pct: -0.46, exchange: 'NSE', vol: 540000 },
+  ITC: { price: 472.6, pct: -0.18, exchange: 'NSE', vol: 12400000 },
+  HINDUNILVR: { price: 2418.2, pct: -0.74, exchange: 'NSE', vol: 2210000 },
+  NESTLEIND: { price: 2264.0, pct: -0.52, exchange: 'NSE', vol: 710000 },
+  BRITANNIA: { price: 4912.5, pct: 0.28, exchange: 'NSE', vol: 340000 },
+  TATACONSUM: { price: 948.4, pct: -0.84, exchange: 'NSE', vol: 2340000 },
+  VBL: { price: 642.8, pct: 1.42, exchange: 'NSE', vol: 7850000 },
+  SUNPHARMA: { price: 1846.2, pct: 0.84, exchange: 'NSE', vol: 2940000 },
+  CIPLA: { price: 1512.8, pct: 0.46, exchange: 'NSE', vol: 1920000 },
+  DRREDDY: { price: 1274.5, pct: -0.32, exchange: 'NSE', vol: 1540000 },
+  DIVISLAB: { price: 5942.0, pct: 1.16, exchange: 'NSE', vol: 640000 },
+  LUPIN: { price: 2148.6, pct: 1.94, exchange: 'NSE', vol: 2520000 },
+  TATASTEEL: { price: 168.4, pct: 3.18, exchange: 'NSE', vol: 62810200 },
+  JSWSTEEL: { price: 982.5, pct: 2.34, exchange: 'NSE', vol: 4920000 },
+  HINDALCO: { price: 668.2, pct: 2.74, exchange: 'NSE', vol: 11650000 },
+  VEDL: { price: 486.4, pct: 1.92, exchange: 'NSE', vol: 16400000 },
+  JINDALSTEL: { price: 948.0, pct: 1.54, exchange: 'NSE', vol: 2980000 },
+  LT: { price: 3748.5, pct: 1.38, exchange: 'NSE', vol: 3180000 },
+  BHARTIARTL: { price: 1664.2, pct: 0.96, exchange: 'NSE', vol: 7240000 },
+  ULTRACEMCO: { price: 11680.0, pct: 0.62, exchange: 'NSE', vol: 390000 },
+  ADANIPORTS: { price: 1246.8, pct: 1.44, exchange: 'NSE', vol: 4850000 },
+  SIEMENS: { price: 7420.0, pct: 2.12, exchange: 'NSE', vol: 980000 },
+  DLF: { price: 834.6, pct: -1.68, exchange: 'NSE', vol: 6840500 },
+  GODREJPROP: { price: 2842.0, pct: -2.14, exchange: 'NSE', vol: 1890000 },
+  OBEROIRLTY: { price: 2196.4, pct: -0.94, exchange: 'NSE', vol: 740000 },
+  LODHA: { price: 1384.2, pct: -1.12, exchange: 'NSE', vol: 1420000 },
+  ZEEL: { price: 126.4, pct: -2.84, exchange: 'NSE', vol: 19800000 },
+  SUNTV: { price: 724.5, pct: -1.18, exchange: 'NSE', vol: 890000 },
+  PVRINOX: { price: 1412.0, pct: -2.26, exchange: 'NSE', vol: 1640000 },
+  NAZARA: { price: 988.4, pct: 0.64, exchange: 'NSE', vol: 820000 },
 };
 
 function timeframeToSeconds(tf: Timeframe): number {
@@ -65,12 +137,12 @@ export function buildDemoCandles(symbol: string, timeframe: Timeframe): CandlesR
   const base = DEMO_BASE_PRICES[key] || { price: 1850, pct: 0.5, exchange: 'NSE' as const, vol: 1200000 };
   const rand = seededRandom(hashSymbol(`${key}:${timeframe}`));
   const stepSec = timeframeToSeconds(timeframe);
-  const count = 220; // Enough bars for EMA 200 to compute cleanly
+  const count = 220;
   const nowSec = Math.floor(Date.now() / 1000);
   const alignedEnd = Math.floor(nowSec / stepSec) * stepSec;
 
   const volatility = base.price * (timeframe === '1D' || timeframe === '1W' || timeframe === '1M' ? 0.011 : 0.0022);
-  const drift = (base.pct / 100) * base.price / count;
+  const drift = ((base.pct / 100) * base.price) / count;
 
   let price = base.price * (1 - (base.pct / 100) * 1.4);
   const candles: NormalizedCandle[] = [];
@@ -130,7 +202,7 @@ export function buildDemoBatchQuotes(symbols: string[]): Record<string, Normaliz
       lastPrice: base.price,
       change,
       changePercent: base.pct,
-      open: Number((prevClose * (1 + (base.pct / 300))).toFixed(2)),
+      open: Number((prevClose * (1 + base.pct / 300)).toFixed(2)),
       high: Number(Math.max(...sparkline, base.price * 1.003).toFixed(2)),
       low: Number(Math.min(...sparkline, base.price * 0.996).toFixed(2)),
       previousClose: prevClose,
@@ -146,6 +218,91 @@ export function buildDemoBatchQuotes(symbols: string[]): Record<string, Normaliz
   }
 
   return out;
+}
+
+export function buildDemoHeatmapSnapshot(): HeatmapSnapshot {
+  const nowIso = new Date().toISOString();
+  const benchmarkPct = DEMO_BASE_PRICES['NIFTY 50'].pct;
+  const sectorNameById = new Map(NSE_SECTORS.map((s) => [s.id, s.name]));
+
+  const stocks: StockHeatmapItem[] = NSE_STOCKS.map((meta) => {
+    const base = DEMO_BASE_PRICES[meta.symbol] || {
+      price: 1000,
+      pct: 0.4,
+      exchange: 'NSE' as const,
+      vol: meta.avgVolume,
+    };
+    const prevClose = Number((base.price / (1 + base.pct / 100)).toFixed(2));
+    const change = Number((base.price - prevClose).toFixed(2));
+    const volume = base.vol;
+    const volumeRatio = Number((volume / Math.max(meta.avgVolume, 1)).toFixed(2));
+    const tradedValueCr = Number(((base.price * volume) / 1e7).toFixed(2));
+    const relativeStrength = Number((base.pct - benchmarkPct).toFixed(2));
+
+    return {
+      symbol: meta.symbol,
+      name: meta.name,
+      sectorId: meta.sectorId,
+      sectorName: sectorNameById.get(meta.sectorId) || meta.sectorId,
+      isFno: meta.isFno,
+      universes: meta.universes,
+      weight: meta.weight,
+      lastPrice: base.price,
+      change,
+      changePercent: base.pct,
+      open: Number((prevClose * (1 + base.pct / 300)).toFixed(2)),
+      high: Number((base.price * 1.012).toFixed(2)),
+      low: Number((base.price * 0.988).toFixed(2)),
+      previousClose: prevClose,
+      volume,
+      avgVolume: meta.avgVolume,
+      volumeRatio,
+      tradedValueCr,
+      relativeStrength,
+      freshness: 'DEMO',
+      timestamp: nowIso,
+    };
+  });
+
+  const sectors: SectorHeatmapItem[] = NSE_SECTORS.map((sec) => {
+    const constituents = stocks.filter((s) => s.sectorId === sec.id);
+    const advances = constituents.filter((s) => s.changePercent > 0.01).length;
+    const declines = constituents.filter((s) => s.changePercent < -0.01).length;
+    const unchanged = constituents.length - advances - declines;
+
+    const base = DEMO_BASE_PRICES[sec.symbol];
+    const changePercent = base ? base.pct : 0;
+    const lastPrice = base ? base.price : null;
+    const prevClose = lastPrice !== null ? lastPrice / (1 + changePercent / 100) : null;
+    const change = lastPrice !== null && prevClose !== null ? Number((lastPrice - prevClose).toFixed(2)) : null;
+
+    return {
+      id: sec.id,
+      symbol: sec.symbol,
+      name: sec.name,
+      weight: sec.weight,
+      lastPrice,
+      change,
+      changePercent,
+      relativePerformance: Number((changePercent - benchmarkPct).toFixed(2)),
+      advances,
+      declines,
+      unchanged,
+      totalConstituents: constituents.length,
+      freshness: 'DEMO',
+    };
+  });
+
+  return {
+    available: true,
+    freshness: 'DEMO',
+    provider: 'demo-simulator',
+    benchmarkSymbol: 'NIFTY 50',
+    benchmarkChangePercent: benchmarkPct,
+    lastUpdated: nowIso,
+    sectors,
+    stocks,
+  };
 }
 
 export function buildDemoFiiDii(): FiiDiiDataset {
@@ -238,22 +395,25 @@ export function buildDemoMarketOverview(): MarketOverviewData {
     },
     totalMarketVolume: 312450890,
     sectors: [
-      { symbol: 'NIFTY METAL', lastPrice: 9642.8, change: 144.35, changePercent: 1.52 },
-      { symbol: 'NIFTY AUTO', lastPrice: 23890.2, change: 292.6, changePercent: 1.24 },
+      { symbol: 'NIFTY METAL', lastPrice: 9642.8, change: 205.8, changePercent: 2.18 },
+      { symbol: 'NIFTY PSU BANK', lastPrice: 7024.5, change: 121.5, changePercent: 1.76 },
+      { symbol: 'NIFTY AUTO', lastPrice: 23890.2, change: 339.1, changePercent: 1.44 },
       { symbol: 'BANK NIFTY', lastPrice: 53412.85, change: 570.65, changePercent: 1.08 },
-      { symbol: 'NIFTY ENERGY', lastPrice: 39120.4, change: 314.3, changePercent: 0.81 },
-      { symbol: 'NIFTY PHARMA', lastPrice: 22615.75, change: 81.1, changePercent: 0.36 },
-      { symbol: 'NIFTY FMCG', lastPrice: 58410.1, change: -128.75, changePercent: -0.22 },
-      { symbol: 'NIFTY IT', lastPrice: 43210.5, change: -195.3, changePercent: -0.45 },
-      { symbol: 'NIFTY REALTY', lastPrice: 1084.6, change: -8.55, changePercent: -0.78 },
+      { symbol: 'NIFTY INFRA', lastPrice: 9188.25, change: 83.75, changePercent: 0.92 },
+      { symbol: 'NIFTY ENERGY', lastPrice: 39120.4, change: 333.6, changePercent: 0.86 },
+      { symbol: 'NIFTY PHARMA', lastPrice: 22615.75, change: 108.1, changePercent: 0.48 },
+      { symbol: 'NIFTY FMCG', lastPrice: 58410.1, change: -181.6, changePercent: -0.31 },
+      { symbol: 'NIFTY IT', lastPrice: 43210.5, change: -295.8, changePercent: -0.68 },
+      { symbol: 'NIFTY REALTY', lastPrice: 1084.6, change: -15.6, changePercent: -1.42 },
+      { symbol: 'NIFTY MEDIA', lastPrice: 1962.3, change: -38.8, changePercent: -1.94 },
     ],
     majorMovements: [
-      { symbol: 'TATASTEEL', lastPrice: 168.4, changePercent: 3.18, volume: 42810200 },
-      { symbol: 'M&M', lastPrice: 3142.5, changePercent: 2.46, volume: 4120400 },
-      { symbol: 'ICICIBANK', lastPrice: 1348.2, changePercent: 1.84, volume: 15640100 },
-      { symbol: 'SBIN', lastPrice: 864.9, changePercent: 1.62, volume: 18420900 },
-      { symbol: 'INFY', lastPrice: 1924.1, changePercent: -1.14, volume: 8910300 },
-      { symbol: 'DLF', lastPrice: 834.6, changePercent: -1.35, volume: 6340500 },
+      { symbol: 'TATASTEEL', lastPrice: 168.4, changePercent: 3.18, volume: 62810200 },
+      { symbol: 'HINDALCO', lastPrice: 668.2, changePercent: 2.74, volume: 11650000 },
+      { symbol: 'M&M', lastPrice: 3142.5, changePercent: 2.68, volume: 5420400 },
+      { symbol: 'ZEEL', lastPrice: 126.4, changePercent: -2.84, volume: 19800000 },
+      { symbol: 'PVRINOX', lastPrice: 1412.0, changePercent: -2.26, volume: 1640000 },
+      { symbol: 'GODREJPROP', lastPrice: 2842.0, changePercent: -2.14, volume: 1890000 },
     ],
   };
 }

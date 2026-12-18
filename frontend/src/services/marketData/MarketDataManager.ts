@@ -2,6 +2,7 @@ import { APP_CONFIG } from '../../config/appConfig';
 import {
   CandlesResponse,
   FiiDiiDataset,
+  HeatmapSnapshot,
   MarketOverviewData,
   NormalizedQuote,
   ProviderHealth,
@@ -159,6 +160,24 @@ class MarketDataManager {
     }
 
     const data = await this.executeWithRetry(() => this.adapter.getMarketOverview(this.activeProvider));
+    this.cache.set(key, { value: data, expiresAt: Date.now() + 20000 });
+    return data;
+  }
+
+  public async getHeatmapSnapshot(bypassCache = false): Promise<HeatmapSnapshot> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error('Offline mode active: heatmap quotes unavailable.');
+    }
+
+    const key = `heatmap:${this.activeProvider}`;
+    if (!bypassCache) {
+      const hit = this.cache.get(key) as MemoryCacheEntry<HeatmapSnapshot> | undefined;
+      if (hit && hit.expiresAt > Date.now()) {
+        return hit.value;
+      }
+    }
+
+    const data = await this.executeWithRetry(() => this.adapter.getHeatmapSnapshot(this.activeProvider));
     this.cache.set(key, { value: data, expiresAt: Date.now() + 20000 });
     return data;
   }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { NAVIGATION_ITEMS } from './config/appConfig';
 import { useApiHealth } from './hooks/useApiHealth';
 import { useMarketSession } from './hooks/useMarketSession';
@@ -7,9 +7,11 @@ import { usePreferences } from './hooks/usePreferences';
 import { usePwaLifecycle } from './hooks/usePwaLifecycle';
 import { AppShell } from './components/layout/AppShell';
 import { DashboardPage } from './pages/DashboardPage';
+import { HeatmapPage } from './pages/HeatmapPage';
 import { MarketsPage } from './pages/MarketsPage';
 import { PhaseShellPage } from './pages/PhaseShellPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { StockAnalysisPage } from './pages/StockAnalysisPage';
 import { NavRouteId } from './types/navigation';
 
 export const App: React.FC = () => {
@@ -22,6 +24,14 @@ export const App: React.FC = () => {
 
   const currentNav = NAVIGATION_ITEMS.find((item) => item.id === activeRoute) || NAVIGATION_ITEMS[0];
 
+  const handleOpenStockAnalysis = useCallback(
+    (symbol: string) => {
+      updatePreferences({ selectedAnalysisSymbol: symbol });
+      setActiveRoute('analysis');
+    },
+    [updatePreferences]
+  );
+
   const renderPage = () => {
     if (activeRoute === 'dashboard') {
       return (
@@ -31,6 +41,7 @@ export const App: React.FC = () => {
           sessionInfo={sessionInfo}
           apiHealth={health}
           isOnline={isOnline}
+          onOpenStockAnalysis={handleOpenStockAnalysis}
           onNavigate={setActiveRoute}
         />
       );
@@ -42,6 +53,31 @@ export const App: React.FC = () => {
           preferences={preferences}
           onUpdatePreferences={updatePreferences}
           sessionInfo={sessionInfo}
+          isOnline={isOnline}
+          onNavigate={setActiveRoute}
+        />
+      );
+    }
+
+    if (activeRoute === 'heatmap') {
+      return (
+        <HeatmapPage
+          preferences={preferences}
+          onUpdatePreferences={updatePreferences}
+          apiHealth={health}
+          isOnline={isOnline}
+          onOpenStockAnalysis={handleOpenStockAnalysis}
+          onNavigate={setActiveRoute}
+        />
+      );
+    }
+
+    if (activeRoute === 'analysis') {
+      return (
+        <StockAnalysisPage
+          symbol={preferences.selectedAnalysisSymbol}
+          preferences={preferences}
+          onUpdatePreferences={updatePreferences}
           isOnline={isOnline}
           onNavigate={setActiveRoute}
         />

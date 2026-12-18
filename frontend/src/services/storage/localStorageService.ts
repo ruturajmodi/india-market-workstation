@@ -1,4 +1,4 @@
-import { APP_CONFIG } from '../../config/appConfig';
+import { APP_CONFIG, DEFAULT_TOP_MOVER_PANELS } from '../../config/appConfig';
 import { UserPreferences } from '../../types/preferences';
 
 const PREFS_KEY = 'imw_user_preferences_v1';
@@ -10,7 +10,10 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   apiBaseUrlOverride: '',
   defaultTimeframe: '5m',
   activeChartSymbol: 'NIFTY 50',
+  selectedAnalysisSymbol: 'RELIANCE',
   enabledIndicators: ['VWAP', 'EMA8', 'EMA13', 'VOLUME'],
+  heatmapViewMode: 'treemap',
+  topMoverPanels: DEFAULT_TOP_MOVER_PANELS.map((p) => ({ ...p })),
   demoModeEnabled: false,
   tradingMode: APP_CONFIG.safety.defaultTradingMode,
   liveBrokerAuthorized: false,
@@ -28,7 +31,10 @@ export const localStorageService = {
         enabledIndicators: Array.isArray(parsed.enabledIndicators)
           ? parsed.enabledIndicators
           : DEFAULT_PREFERENCES.enabledIndicators,
-        // Enforce safety invariant: LIVE mode cannot persist unless live broker is explicitly authorized
+        topMoverPanels:
+          Array.isArray(parsed.topMoverPanels) && parsed.topMoverPanels.length > 0
+            ? parsed.topMoverPanels
+            : DEFAULT_PREFERENCES.topMoverPanels.map((p) => ({ ...p })),
         tradingMode: parsed.liveBrokerAuthorized && parsed.tradingMode === 'LIVE' ? 'LIVE' : 'PAPER',
       };
     } catch {

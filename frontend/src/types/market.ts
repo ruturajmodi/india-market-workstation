@@ -181,3 +181,118 @@ export interface ApiHealthSnapshot {
   defaultProvider: string | null;
   providers: ProviderHealth[];
 }
+
+// =========================================================
+// PHASE 2 — HEATMAP, TOP MOVERS & STOCK ANALYSIS TYPES
+// =========================================================
+export type StockUniverseTier = 'NIFTY_50' | 'NIFTY_100' | 'NIFTY_200' | 'NIFTY_500';
+
+export type HeatmapFilterMode =
+  | 'NIFTY_50'
+  | 'NIFTY_100'
+  | 'NIFTY_200'
+  | 'NIFTY_500'
+  | 'FNO'
+  | 'SECTOR'
+  | 'WATCHLIST';
+
+export type HeatmapViewMode = 'treemap' | 'grid' | 'bar' | 'table';
+
+export type TopMoverPanelId =
+  | 'gainers'
+  | 'losers'
+  | 'volume'
+  | 'value'
+  | 'unusual_volume'
+  | 'rs_top'
+  | 'rs_weak';
+
+export interface TopMoverPanelConfig {
+  id: TopMoverPanelId;
+  label: string;
+  enabled: boolean;
+  limit: number;
+  order: number;
+}
+
+export interface SectorHeatmapItem {
+  id: string;
+  symbol: string;
+  name: string;
+  weight: number;
+  lastPrice: number | null;
+  change: number | null;
+  changePercent: number;
+  relativePerformance: number;
+  advances: number;
+  declines: number;
+  unchanged: number;
+  totalConstituents: number;
+  freshness: DataFreshness;
+}
+
+export interface StockHeatmapItem {
+  symbol: string;
+  name: string;
+  sectorId: string;
+  sectorName: string;
+  isFno: boolean;
+  universes: StockUniverseTier[];
+  weight: number;
+  lastPrice: number;
+  change: number;
+  changePercent: number;
+  open: number;
+  high: number;
+  low: number;
+  previousClose: number;
+  volume: number;
+  avgVolume: number;
+  volumeRatio: number;
+  tradedValueCr: number;
+  relativeStrength: number;
+  freshness: DataFreshness;
+  timestamp: string;
+}
+
+export interface HeatmapSnapshot {
+  available: boolean;
+  freshness: DataFreshness;
+  provider: string;
+  benchmarkSymbol: string;
+  benchmarkChangePercent: number;
+  lastUpdated: string;
+  sectors: SectorHeatmapItem[];
+  stocks: StockHeatmapItem[];
+}
+
+export interface SupportResistanceLevel {
+  label: string;
+  kind: 'RESISTANCE' | 'PIVOT' | 'SUPPORT';
+  price: number;
+  distancePercent: number;
+  source: string;
+}
+
+export interface StockQuickSignal {
+  id: string;
+  strategy: string;
+  direction: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+  status: 'CONFIRMED' | 'PROVISIONAL' | 'NO_SIGNAL';
+  reason: string;
+}
+
+export interface StockPlaybookSection {
+  horizon: 'SCALPING' | 'INTRADAY' | 'SWING';
+  direction: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+  strategy: string;
+  status: 'READY' | 'WAIT' | 'NO_SETUP';
+  entryConditions: string[];
+  entryZone: string | null;
+  stopLoss: number | null;
+  target1: number | null;
+  target2: number | null;
+  target3: number | null;
+  riskReward: string | null;
+  invalidation: string;
+}

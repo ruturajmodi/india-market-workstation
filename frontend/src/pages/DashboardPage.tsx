@@ -24,6 +24,7 @@ interface DashboardPageProps {
   sessionInfo: MarketSessionInfo;
   apiHealth: ApiHealthSnapshot;
   isOnline: boolean;
+  onOpenStockAnalysis: (symbol: string) => void;
   onNavigate: (route: NavRouteId) => void;
 }
 
@@ -33,6 +34,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   sessionInfo,
   apiHealth,
   isOnline,
+  onOpenStockAnalysis,
   onNavigate,
 }) => {
   const {
@@ -191,6 +193,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         loading={overviewLoading}
         error={overviewError}
         onSelectSymbol={(sym) => onUpdatePreferences({ activeChartSymbol: sym })}
+        onSelectStock={onOpenStockAnalysis}
       />
     </div>
   );

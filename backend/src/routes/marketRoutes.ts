@@ -1,5 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { cacheService } from '../services/cacheService';
+import { buildHeatmapSnapshot } from '../services/heatmapService';
 import { buildMarketOverview, fetchOfficialNseFiiDii } from '../services/marketOverviewService';
 import { providerRegistry } from '../services/providers/ProviderRegistry';
 
@@ -120,6 +121,25 @@ marketRouter.get('/overview', async (req: Request, res: Response, next: NextFunc
     const overview = await buildMarketOverview(provider);
     cacheService.set(cacheKey, overview, 30);
     res.json({ ok: true, cached: false, data: overview });
+  } catch (error) {
+    next(error);
+  }
+});
+
+marketRouter.get('/heatmap', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const providerId = typeof req.query.provider === 'string' ? req.query.provider : undefined;
+    const provider = providerRegistry.getProvider(providerId);
+    const cacheKey = `heatmap:${provider.id}`;
+    const cached = cacheService.get(cacheKey);
+    if (cached) {
+      res.json({ ok: true, cached: true, cachedAt: cached.cachedAt, data: cached.data });
+      return;
+    }
+
+    const heatmap = await buildHeatmapSnapshot(provider);
+    cacheService.set(cacheKey, heatmap, 25);
+    res.json({ ok: true, cached: false, data: heatmap });
   } catch (error) {
     next(error);
   }

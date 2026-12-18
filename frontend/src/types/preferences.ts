@@ -1,4 +1,11 @@
-import { FiiDiiDayEntry, IndexCardConfig, IndicatorId, Timeframe } from './market';
+import {
+  FiiDiiDayEntry,
+  HeatmapViewMode,
+  IndexCardConfig,
+  IndicatorId,
+  Timeframe,
+  TopMoverPanelConfig,
+} from './market';
 
 export type ThemeMode = 'light' | 'dark';
 export type TradingMode = 'PAPER' | 'LIVE';
@@ -10,7 +17,10 @@ export interface UserPreferences {
   apiBaseUrlOverride: string;
   defaultTimeframe: Timeframe;
   activeChartSymbol: string;
+  selectedAnalysisSymbol: string;
   enabledIndicators: IndicatorId[];
+  heatmapViewMode: HeatmapViewMode;
+  topMoverPanels: TopMoverPanelConfig[];
   demoModeEnabled: boolean;
   tradingMode: TradingMode;
   liveBrokerAuthorized: boolean;

@@ -1047,3 +1047,387 @@ textarea {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* =========================================================
+   PHASE 2 — SECTOR/STOCK HEATMAP, TOP MOVERS & ANALYSIS
+   ========================================================= */
+.treemap-stage {
+  position: relative;
+  width: 100%;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.treemap-stage.sector-stage {
+  height: 360px;
+}
+
+.treemap-stage.stock-stage {
+  height: 460px;
+}
+
+.treemap-tile {
+  position: absolute;
+  border: 1.5px solid transparent;
+  padding: 6px;
+  cursor: pointer;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: filter 120ms ease, transform 120ms ease;
+}
+
+.treemap-tile:hover {
+  filter: brightness(1.06);
+  z-index: 2;
+}
+
+.treemap-tile.selected {
+  box-shadow: inset 0 0 0 2.5px #ffffff, 0 0 0 2px var(--accent-primary);
+  z-index: 3;
+}
+
+.treemap-tile-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+}
+
+.treemap-title {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.15;
+  word-break: break-word;
+}
+
+.treemap-title-sm {
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.treemap-title-tiny {
+  font-size: 9.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.treemap-pct {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.treemap-pct-sm {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.treemap-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 8px;
+  font-size: 10.5px;
+  margin-top: 2px;
+}
+
+.treemap-meta-tiny {
+  font-size: 10px;
+}
+
+.heatmap-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.legend-chip {
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+/* Heatmap Filters & View Switchers */
+.heatmap-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.filter-pill-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.filter-pill {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.filter-pill:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.filter-pill.active {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.heatmap-subfilters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.search-input-wrap {
+  position: relative;
+  min-width: 190px;
+}
+
+.search-icon {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.search-input {
+  padding-left: 28px;
+}
+
+.view-mode-group {
+  display: inline-flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+/* Grid Heatmap Mode */
+.heatmap-grid-view {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 8px;
+}
+
+.heatmap-grid-tile {
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 9px 10px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: filter 120ms ease;
+}
+
+.heatmap-grid-tile:hover {
+  filter: brightness(1.05);
+}
+
+/* Horizontal Bar Chart Mode */
+.heatmap-bar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.heatmap-bar-row {
+  display: grid;
+  grid-template-columns: 145px 1fr 125px;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  cursor: pointer;
+  text-align: left;
+}
+
+.heatmap-bar-row:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-surface-hover);
+}
+
+.heatmap-bar-sym {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.heatmap-bar-track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--border-subtle);
+  overflow: hidden;
+}
+
+.heatmap-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.heatmap-bar-fill.up {
+  background: var(--market-up);
+}
+
+.heatmap-bar-fill.down {
+  background: var(--market-down);
+}
+
+.heatmap-bar-vals {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 12px;
+}
+
+/* Top Movers Horizontally Scrollable Strip */
+.movers-scroll {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+
+.movers-scroll::-webkit-scrollbar {
+  height: 6px;
+}
+
+.movers-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+.mover-panel-card {
+  flex: 0 0 265px;
+  scroll-snap-align: start;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.mover-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 11px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+}
+
+.mover-panel-list {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+}
+
+.mover-row-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.mover-row-btn:hover {
+  background: var(--bg-surface-hover);
+}
+
+/* Sector Drilldown Gainers/Losers */
+.sector-gl-box {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  background: var(--bg-surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sector-gl-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+/* Stock Analysis Header */
+.stock-header-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+  .treemap-stage.sector-stage {
+    height: 320px;
+  }
+
+  .treemap-stage.stock-stage {
+    height: 380px;
+  }
+
+  .heatmap-bar-row {
+    grid-template-columns: 110px 1fr 96px;
+    gap: 6px;
+  }
+
+  .mover-panel-card {
+    flex: 0 0 248px;
+  }
+
+  .search-input-wrap {
+    width: 100%;
+  }
+}

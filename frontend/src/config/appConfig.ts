@@ -1,11 +1,11 @@
-import { IndexCardConfig, IndicatorMeta, Timeframe } from '../types/market';
+import { IndexCardConfig, IndicatorMeta, Timeframe, TopMoverPanelConfig } from '../types/market';
 import { NavItem } from '../types/navigation';
 
 export const APP_CONFIG = {
   appName: 'India Market Workstation',
   shortName: 'Market Desk',
-  version: '0.2.0-phase1',
-  currentPhase: 1,
+  version: '0.3.0-phase2',
+  currentPhase: 2,
   timezone: 'Asia/Kolkata',
   dateFormat: 'DD-MM-YYYY',
   defaultApiBaseUrl: (import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000').replace(/\/$/, ''),
@@ -31,6 +31,16 @@ export const DEFAULT_INDEX_CARDS: IndexCardConfig[] = [
   { id: 'idx-giftnifty', symbol: 'GIFT NIFTY', label: 'GIFT NIFTY', exchange: 'GLOBAL', order: 6 },
 ];
 
+export const DEFAULT_TOP_MOVER_PANELS: TopMoverPanelConfig[] = [
+  { id: 'gainers', label: 'Top Gainers', enabled: true, limit: 5, order: 0 },
+  { id: 'losers', label: 'Top Losers', enabled: true, limit: 5, order: 1 },
+  { id: 'volume', label: 'Highest Traded Volume', enabled: true, limit: 5, order: 2 },
+  { id: 'value', label: 'Highest Traded Value', enabled: true, limit: 5, order: 3 },
+  { id: 'unusual_volume', label: 'Unusual Volume', enabled: true, limit: 5, order: 4 },
+  { id: 'rs_top', label: 'Top Relative Strength', enabled: true, limit: 5, order: 5 },
+  { id: 'rs_weak', label: 'Top Relative Weakness', enabled: true, limit: 5, order: 6 },
+];
+
 export const AVAILABLE_INDEX_PRESETS: Array<{ symbol: string; label: string; exchange: IndexCardConfig['exchange'] }> = [
   { symbol: 'NIFTY 50', label: 'NIFTY 50', exchange: 'NSE' },
   { symbol: 'BANK NIFTY', label: 'BANK NIFTY', exchange: 'NSE' },
@@ -46,6 +56,9 @@ export const AVAILABLE_INDEX_PRESETS: Array<{ symbol: string; label: string; exc
   { symbol: 'NIFTY METAL', label: 'NIFTY METAL', exchange: 'NSE' },
   { symbol: 'NIFTY ENERGY', label: 'NIFTY ENERGY', exchange: 'NSE' },
   { symbol: 'NIFTY REALTY', label: 'NIFTY REALTY', exchange: 'NSE' },
+  { symbol: 'NIFTY MEDIA', label: 'NIFTY MEDIA', exchange: 'NSE' },
+  { symbol: 'NIFTY PSU BANK', label: 'NIFTY PSU BANK', exchange: 'NSE' },
+  { symbol: 'NIFTY INFRA', label: 'NIFTY INFRA', exchange: 'NSE' },
 ];
 
 export const INDICATOR_CATALOG: IndicatorMeta[] = [
@@ -78,7 +91,6 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     shortLabel: 'Markets',
     phase: 1,
     description: 'Broad NSE/BSE indices, GIFT NIFTY, India VIX, market breadth and session telemetry.',
-    mobilePrimary: true,
   },
   {
     id: 'heatmap',
@@ -86,6 +98,7 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     shortLabel: 'Heatmap',
     phase: 2,
     description: 'Interactive NSE sectoral treemap, stock heatmaps and top movers drill-down.',
+    mobilePrimary: true,
   },
   {
     id: 'scanner',
@@ -98,7 +111,7 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     id: 'analysis',
     label: 'Stock Analysis',
     shortLabel: 'Analysis',
-    phase: 3,
+    phase: 2,
     description: 'Dedicated symbol workstation with multi-timeframe charts, S/R and scalping/intraday/swing playbooks.',
   },
   {

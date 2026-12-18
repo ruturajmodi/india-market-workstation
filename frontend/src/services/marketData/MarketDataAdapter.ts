@@ -1,6 +1,7 @@
 import {
   CandlesResponse,
   FiiDiiDataset,
+  HeatmapSnapshot,
   MarketOverviewData,
   NormalizedQuote,
   ProviderHealth,
@@ -18,6 +19,7 @@ export interface IMarketDataAdapter {
     providerOverride?: string
   ): Promise<CandlesResponse>;
   getMarketOverview(providerOverride?: string): Promise<MarketOverviewData>;
+  getHeatmapSnapshot(providerOverride?: string): Promise<HeatmapSnapshot>;
   getFiiDii(): Promise<FiiDiiDataset>;
   getProviderHealth(): Promise<ProviderHealth[]>;
 }

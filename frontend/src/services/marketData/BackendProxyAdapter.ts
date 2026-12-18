@@ -2,6 +2,7 @@ import { APP_CONFIG } from '../../config/appConfig';
 import {
   CandlesResponse,
   FiiDiiDataset,
+  HeatmapSnapshot,
   MarketOverviewData,
   NormalizedQuote,
   ProviderHealth,
@@ -117,6 +118,17 @@ export class BackendProxyAdapter implements IMarketDataAdapter {
     const query = providerOverride ? `?provider=${encodeURIComponent(providerOverride)}` : '';
     const res = await this.fetchJson<{ ok: boolean; cached?: boolean; data: MarketOverviewData }>(
       `/api/market/overview${query}`
+    );
+    return {
+      ...res.data,
+      freshness: res.cached && res.data.available ? 'CACHED' : res.data.freshness,
+    };
+  }
+
+  public async getHeatmapSnapshot(providerOverride?: string): Promise<HeatmapSnapshot> {
+    const query = providerOverride ? `?provider=${encodeURIComponent(providerOverride)}` : '';
+    const res = await this.fetchJson<{ ok: boolean; cached?: boolean; data: HeatmapSnapshot }>(
+      `/api/market/heatmap${query}`
     );
     return {
       ...res.data,
