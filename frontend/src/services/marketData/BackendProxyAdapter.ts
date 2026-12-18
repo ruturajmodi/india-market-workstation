@@ -9,7 +9,7 @@ import {
   ScannerDatasetResponse,
   Timeframe,
 } from '../../types/market';
-import { OptionChainSnapshot } from '../../types/options';
+import { FnoUnderlyingDirectory, OptionChainSnapshot } from '../../types/options';
 import { IMarketDataAdapter } from './MarketDataAdapter';
 
 export class BackendProxyAdapter implements IMarketDataAdapter {
@@ -154,6 +154,14 @@ export class BackendProxyAdapter implements IMarketDataAdapter {
       ...res.data,
       freshness: res.cached && res.data.available ? 'CACHED' : res.data.freshness,
     };
+  }
+
+  public async getFnoUnderlyings(forceRefresh = false): Promise<FnoUnderlyingDirectory> {
+    const q = forceRefresh ? '?refresh=true' : '';
+    const res = await this.fetchJson<{ ok: boolean; data: FnoUnderlyingDirectory }>(
+      `/api/market/fno-underlyings${q}`
+    );
+    return res.data;
   }
 
   public async getOptionChain(symbol: string, expiryDate?: string): Promise<OptionChainSnapshot> {

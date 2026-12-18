@@ -17,6 +17,7 @@ export interface ServerConfig {
     accessToken: string;
   };
   enableYahooFallback: boolean;
+  enableNseOptionChainFallback: boolean;
   enableLiveTrading: boolean;
 }
 
@@ -37,6 +38,6 @@ export const serverConfig: ServerConfig = {
     accessToken: process.env.UPSTOX_ACCESS_TOKEN || '',
   },
   enableYahooFallback: process.env.ENABLE_YAHOO_FALLBACK === 'true',
-  // Safety invariant: always false unless explicitly opted in on the server
+  enableNseOptionChainFallback: process.env.ENABLE_NSE_OPTION_CHAIN_FALLBACK === 'true',
   enableLiveTrading: process.env.ENABLE_LIVE_TRADING === 'true',
 };

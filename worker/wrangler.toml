@@ -1,0 +1,11 @@
+name = "imw-option-chain-worker"
+main = "option-chain-worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+ALLOWED_ORIGIN = "*"
+ENABLE_NSE_FALLBACK = "false"
+
+# Set your official Upstox OAuth token securely via Cloudflare Dashboard or CLI:
+#   wrangler secret put UPSTOX_ACCESS_TOKEN
+# NEVER commit tokens into wrangler.toml or GitHub.

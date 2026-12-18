@@ -1,4 +1,4 @@
-import { FNO_UNDERLYING_MAP } from '../config/fnoInstruments';
+import { FnoUnderlyingSpec, resolveFnoUnderlying } from '../config/fnoInstruments';
 import { CandlesResponse, NormalizedCandle, Timeframe } from '../types/market';
 import { OptionChainRow, OptionChainSnapshot, OptionLegQuote, OptionType } from '../types/options';
 import { buildDemoBatchQuotes } from './demoMarketData';
@@ -42,8 +42,8 @@ function getLastWeekdayOfMonth(year: number, monthIdx: number, targetWeekday: nu
  * Generates upcoming Indian F&O expiry dates (Tuesday weekly for NIFTY 50,
  * Thursday weekly for SENSEX, and last Tuesday/Thursday monthly for other indices/stocks).
  */
-export function getUpcomingExpiries(symbol: string): string[] {
-  const spec = FNO_UNDERLYING_MAP[symbol] || FNO_UNDERLYING_MAP['NIFTY 50'];
+export function getUpcomingExpiries(symbol: string, dynamicList?: FnoUnderlyingSpec[]): string[] {
+  const spec = resolveFnoUnderlying(symbol, dynamicList);
   const now = new Date();
   const results: string[] = [];
 
@@ -75,9 +75,9 @@ export function getUpcomingExpiries(symbol: string): string[] {
  * Deterministic Black-Scholes-calibrated DEMO Option Chain for verification
  * without live broker credentials. Strictly tagged `DEMO`.
  */
-export function buildDemoOptionChain(symbol: string, requestedExpiry?: string): OptionChainSnapshot {
-  const spec = FNO_UNDERLYING_MAP[symbol] || FNO_UNDERLYING_MAP['NIFTY 50'];
-  const expiries = getUpcomingExpiries(spec.symbol);
+export function buildDemoOptionChain(symbol: string, requestedExpiry?: string, dynamicList?: FnoUnderlyingSpec[]): OptionChainSnapshot {
+  const spec = resolveFnoUnderlying(symbol, dynamicList);
+  const expiries = getUpcomingExpiries(spec.symbol, dynamicList);
   const expiryDate = requestedExpiry && expiries.includes(requestedExpiry) ? requestedExpiry : expiries[0];
 
   const expMs = Date.parse(`${expiryDate}T10:00:00Z`);

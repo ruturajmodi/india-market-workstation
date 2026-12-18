@@ -57,6 +57,7 @@ interface StockAnalysisPageProps {
   onUpdatePreferences: (patch: Partial<UserPreferences>) => void;
   isOnline: boolean;
   onPaperTrade: (prefill: OrderPrefillPayload) => void;
+  onOpenOptionChain?: (symbol: string) => void;
   onNavigate: (route: NavRouteId) => void;
 }
 
@@ -70,6 +71,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
   onUpdatePreferences,
   isOnline,
   onPaperTrade,
+  onOpenOptionChain,
   onNavigate,
 }) => {
   const [quote, setQuote] = useState<NormalizedQuote | null>(null);
@@ -362,6 +364,17 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {stockMeta?.isFno && onOpenOptionChain ? (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => onOpenOptionChain(symbol)}
+              title="Open Option Chain for this F&O stock"
+            >
+              Option Chain
+            </button>
+          ) : null}
+
           <button
             type="button"
             className="btn btn-sm btn-primary"

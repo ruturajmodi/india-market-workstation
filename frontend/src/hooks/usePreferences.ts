@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { localStorageService } from '../services/storage';
 import { apiHealthService } from '../services/apiHealthService';
-import { marketDataManager } from '../services/marketData';
 import { liveBrokerClient } from '../services/broker/liveBrokerClient';
+import { marketDataManager } from '../services/marketData';
 import { UserPreferences } from '../types/preferences';
 
 export function usePreferences() {
@@ -18,10 +18,17 @@ export function usePreferences() {
     marketDataManager.configure({
       apiBaseUrl: preferences.apiBaseUrlOverride,
       activeProvider: preferences.activeProvider,
+      workerBaseUrl: preferences.workerBaseUrl,
+      optionChainSource: preferences.optionChainSource,
     });
     apiHealthService.setApiBaseUrl(preferences.apiBaseUrlOverride);
     liveBrokerClient.setBaseUrl(preferences.apiBaseUrlOverride);
-  }, [preferences.apiBaseUrlOverride, preferences.activeProvider]);
+  }, [
+    preferences.apiBaseUrlOverride,
+    preferences.activeProvider,
+    preferences.workerBaseUrl,
+    preferences.optionChainSource,
+  ]);
 
   const updatePreferences = useCallback((patch: Partial<UserPreferences>) => {
     const updated = localStorageService.savePreferences(patch);

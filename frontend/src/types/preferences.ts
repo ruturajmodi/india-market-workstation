@@ -9,7 +9,7 @@ import {
   Timeframe,
   TopMoverPanelConfig,
 } from './market';
-import { SavedOptionStrategy } from './options';
+import { OptionChainSourceMode, SavedOptionStrategy } from './options';
 import { SignalEngineConfig, TradingSignal } from './signals';
 import {
   AutoPaperStrategyRule,
@@ -28,6 +28,8 @@ export interface UserPreferences {
   sidebarCollapsed: boolean;
   activeProvider: 'upstox' | 'yahoo';
   apiBaseUrlOverride: string;
+  workerBaseUrl: string;
+  optionChainSource: OptionChainSourceMode;
   defaultTimeframe: Timeframe;
   activeChartSymbol: string;
   selectedAnalysisSymbol: string;

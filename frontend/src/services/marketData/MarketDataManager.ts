@@ -9,9 +9,15 @@ import {
   ScannerDatasetResponse,
   Timeframe,
 } from '../../types/market';
+import {
+  FnoUnderlyingDirectory,
+  OptionChainSnapshot,
+  OptionChainSourceMode,
+  WorkerHealthStatus,
+} from '../../types/options';
 import { errorService } from '../errorService';
-import { OptionChainSnapshot } from '../../types/options';
 import { BackendProxyAdapter } from './BackendProxyAdapter';
+import { WorkerOptionChainAdapter } from './WorkerOptionChainAdapter';
 
 interface MemoryCacheEntry<T> {
   value: T;
@@ -20,22 +26,38 @@ interface MemoryCacheEntry<T> {
 
 class MarketDataManager {
   private adapter: BackendProxyAdapter;
+  private workerAdapter: WorkerOptionChainAdapter;
   private activeProvider: 'upstox' | 'yahoo' = 'upstox';
+  private optionChainSource: OptionChainSourceMode = 'auto';
   private cache: Map<string, MemoryCacheEntry<unknown>> = new Map();
   private requestTimestamps: number[] = [];
   private readonly maxRequestsPerMinute = 90;
 
   constructor() {
     this.adapter = new BackendProxyAdapter(APP_CONFIG.defaultApiBaseUrl);
+    this.workerAdapter = new WorkerOptionChainAdapter();
   }
 
-  public configure(options: { apiBaseUrl?: string; activeProvider?: 'upstox' | 'yahoo' }): void {
+  public configure(options: {
+    apiBaseUrl?: string;
+    activeProvider?: 'upstox' | 'yahoo';
+    workerBaseUrl?: string;
+    optionChainSource?: OptionChainSourceMode;
+  }): void {
     if (options.apiBaseUrl !== undefined) {
       this.adapter.setBaseUrl(options.apiBaseUrl || APP_CONFIG.defaultApiBaseUrl);
       this.cache.clear();
     }
     if (options.activeProvider) {
       this.activeProvider = options.activeProvider;
+      this.cache.clear();
+    }
+    if (options.workerBaseUrl !== undefined) {
+      this.workerAdapter.setWorkerUrl(options.workerBaseUrl);
+      this.cache.clear();
+    }
+    if (options.optionChainSource) {
+      this.optionChainSource = options.optionChainSource;
       this.cache.clear();
     }
   }
@@ -46,6 +68,14 @@ class MarketDataManager {
 
   public getApiBaseUrl(): string {
     return this.adapter.getBaseUrl();
+  }
+
+  public getWorkerBaseUrl(): string {
+    return this.workerAdapter.getWorkerUrl();
+  }
+
+  public getOptionChainSource(): OptionChainSourceMode {
+    return this.optionChainSource;
   }
 
   public clearCache(): void {
@@ -74,7 +104,12 @@ class MarketDataManager {
       } catch (err) {
         lastError = err;
         const message = err instanceof Error ? err.message : '';
-        if (message.includes('not configured') || message.includes('disabled')) {
+        if (
+          message.includes('not configured') ||
+          message.includes('disabled') ||
+          message.includes('UPSTOX_ACCESS_TOKEN') ||
+          message.includes('not found')
+        ) {
           throw err;
         }
         if (attempt < APP_CONFIG.maxRetryAttempts) {
@@ -209,6 +244,48 @@ class MarketDataManager {
     return data;
   }
 
+  public async checkWorkerHealth(overrideUrl?: string): Promise<WorkerHealthStatus> {
+    if (overrideUrl !== undefined) {
+      const temp = new WorkerOptionChainAdapter();
+      temp.setWorkerUrl(overrideUrl);
+      return temp.checkHealth();
+    }
+    return this.workerAdapter.checkHealth();
+  }
+
+  /**
+   * Fetches the full dynamic list of ALL active NSE/BSE F&O stocks & indices
+   * from Cloudflare Worker or Node.js Backend API based on `optionChainSource`.
+   */
+  public async getFnoUnderlyings(forceRefresh = false): Promise<FnoUnderlyingDirectory> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error('Offline mode active.');
+    }
+
+    const mode = this.optionChainSource;
+    const workerReady = this.workerAdapter.isConfigured();
+
+    if (mode === 'worker') {
+      return this.executeWithRetry(() => this.workerAdapter.getFnoUnderlyings(forceRefresh));
+    }
+    if (mode === 'backend') {
+      return this.executeWithRetry(() => this.adapter.getFnoUnderlyings(forceRefresh));
+    }
+
+    // Auto mode: prefer configured Cloudflare Worker first, then fall back to Backend API
+    if (workerReady) {
+      try {
+        return await this.executeWithRetry(() => this.workerAdapter.getFnoUnderlyings(forceRefresh));
+      } catch {
+        // Fall through to Backend API
+      }
+    }
+    return this.executeWithRetry(() => this.adapter.getFnoUnderlyings(forceRefresh));
+  }
+
+  /**
+   * Fetches Option Chain for ANY NSE/BSE F&O stock or index via Cloudflare Worker or Backend API.
+   */
   public async getOptionChain(
     symbol: string,
     expiryDate?: string,
@@ -218,7 +295,8 @@ class MarketDataManager {
       throw new Error('Offline mode active: option chain data unavailable.');
     }
 
-    const key = `optchain:${symbol}:${expiryDate || 'nearest'}`;
+    const mode = this.optionChainSource;
+    const key = `optchain:${mode}:${this.workerAdapter.getWorkerUrl()}:${symbol}:${expiryDate || 'nearest'}`;
     if (!bypassCache) {
       const hit = this.cache.get(key) as MemoryCacheEntry<OptionChainSnapshot> | undefined;
       if (hit && hit.expiresAt > Date.now()) {
@@ -226,7 +304,27 @@ class MarketDataManager {
       }
     }
 
-    const data = await this.executeWithRetry(() => this.adapter.getOptionChain(symbol, expiryDate));
+    const workerReady = this.workerAdapter.isConfigured();
+    let data: OptionChainSnapshot;
+
+    if (mode === 'worker') {
+      data = await this.executeWithRetry(() => this.workerAdapter.getOptionChain(symbol, expiryDate));
+    } else if (mode === 'backend') {
+      data = await this.executeWithRetry(() => this.adapter.getOptionChain(symbol, expiryDate));
+    } else if (workerReady) {
+      try {
+        data = await this.executeWithRetry(() => this.workerAdapter.getOptionChain(symbol, expiryDate));
+      } catch (workerErr) {
+        try {
+          data = await this.executeWithRetry(() => this.adapter.getOptionChain(symbol, expiryDate));
+        } catch {
+          throw workerErr;
+        }
+      }
+    } else {
+      data = await this.executeWithRetry(() => this.adapter.getOptionChain(symbol, expiryDate));
+    }
+
     this.cache.set(key, { value: data, expiresAt: Date.now() + 15000 });
     return data;
   }

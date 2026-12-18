@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, FlaskConical, RefreshCw, Settings } from 'lucide-react';
-import { FNO_UNDERLYINGS } from '../config/fnoInstruments';
+import { AlertTriangle, Cloud, FlaskConical, RefreshCw } from 'lucide-react';
 import { formatIstTimestamp } from '../config/marketHours';
 import { useOptionsData } from '../hooks/useOptionsData';
 import { ApiHealthSnapshot } from '../types/market';
@@ -9,7 +8,9 @@ import { OptionLegQuote, StrategyLeg } from '../types/options';
 import { UserPreferences } from '../types/preferences';
 import { buildStrategyPresetLegs } from '../utils/optionsEngine';
 import { StatusBadge, freshnessToTone } from '../components/common/StatusBadge';
+import { FnoUnderlyingPicker } from '../components/options/FnoUnderlyingPicker';
 import { OptionChainTable } from '../components/options/OptionChainTable';
+import { OptionSourceModal } from '../components/options/OptionSourceModal';
 import { OptionTradeAnalysisPanel } from '../components/options/OptionTradeAnalysisPanel';
 import { OptionsAnalysisPanel } from '../components/options/OptionsAnalysisPanel';
 import { OptionsStrategyBuilder } from '../components/options/OptionsStrategyBuilder';
@@ -17,6 +18,8 @@ import { OptionsStrategyBuilder } from '../components/options/OptionsStrategyBui
 type OptionsTab = 'chain' | 'analysis' | 'builder';
 
 interface OptionsPageProps {
+  initialUnderlying?: string | null;
+  onClearInitialUnderlying?: () => void;
   preferences: UserPreferences;
   onUpdatePreferences: (patch: Partial<UserPreferences>) => void;
   apiHealth: ApiHealthSnapshot;
@@ -25,20 +28,36 @@ interface OptionsPageProps {
 }
 
 export const OptionsPage: React.FC<OptionsPageProps> = ({
+  initialUnderlying,
+  onClearInitialUnderlying,
   preferences,
   onUpdatePreferences,
   apiHealth,
   isOnline,
-  onNavigate,
 }) => {
-  const [underlying, setUnderlying] = useState('NIFTY 50');
+  const [underlying, setUnderlying] = useState(initialUnderlying || 'NIFTY 50');
   const [expiryDate, setExpiryDate] = useState('');
   const [activeTab, setActiveTab] = useState<OptionsTab>('chain');
   const [selectedContract, setSelectedContract] = useState<OptionLegQuote | null>(null);
   const [strategyLegs, setStrategyLegs] = useState<StrategyLeg[]>([]);
+  const [sourceModalOpen, setSourceModalOpen] = useState(false);
+
+  // Sync if navigated here from Stock Analysis for a specific F&O stock
+  useEffect(() => {
+    if (initialUnderlying) {
+      setUnderlying(initialUnderlying);
+      setExpiryDate('');
+      setSelectedContract(null);
+      setStrategyLegs([]);
+      onClearInitialUnderlying?.();
+    }
+  }, [initialUnderlying, onClearInitialUnderlying]);
 
   const {
     snapshot,
+    underlyings,
+    directorySource,
+    watchlists,
     analytics,
     loading,
     error,
@@ -52,9 +71,10 @@ export const OptionsPage: React.FC<OptionsPageProps> = ({
     demoMode: preferences.demoModeEnabled,
     isOnline,
     apiBaseUrlOverride: preferences.apiBaseUrlOverride,
+    workerBaseUrl: preferences.workerBaseUrl,
+    optionChainSource: preferences.optionChainSource,
   });
 
-  // Reset expiry, selected contract, and seed a default Bull Call Spread when underlying changes
   useEffect(() => {
     setSelectedContract(null);
   }, [underlying, expiryDate]);
@@ -89,38 +109,33 @@ export const OptionsPage: React.FC<OptionsPageProps> = ({
   };
 
   const freshness = snapshot?.freshness || (preferences.demoModeEnabled ? 'DEMO' : 'UNAVAILABLE');
+  const sourceLabel = preferences.demoModeEnabled
+    ? 'DEMO'
+    : preferences.optionChainSource === 'worker'
+    ? 'WORKER'
+    : preferences.optionChainSource === 'backend'
+    ? 'API'
+    : preferences.workerBaseUrl
+    ? 'AUTO (WORKER→API)'
+    : 'AUTO (API)';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* Top Controls Bar */}
       <div className="dashboard-toolbar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <select
-            className="select"
-            style={{ width: 'auto', minWidth: 168, padding: '5px 8px', fontWeight: 600 }}
-            value={underlying}
-            onChange={(e) => handleChangeUnderlying(e.target.value)}
-            aria-label="F&O Underlying"
-          >
-            <optgroup label="Indices">
-              {FNO_UNDERLYINGS.filter((u) => u.kind === 'INDEX').map((u) => (
-                <option key={u.symbol} value={u.symbol}>
-                  {u.displayName} (Lot {u.lotSize})
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="F&O Stocks">
-              {FNO_UNDERLYINGS.filter((u) => u.kind === 'STOCK').map((u) => (
-                <option key={u.symbol} value={u.symbol}>
-                  {u.symbol} (Lot {u.lotSize})
-                </option>
-              ))}
-            </optgroup>
-          </select>
+          {/* Searchable All 210+ NSE/BSE F&O Stocks & Indices Picker */}
+          <FnoUnderlyingPicker
+            selectedSymbol={underlying}
+            underlyings={underlyings}
+            directorySource={directorySource}
+            watchlists={watchlists}
+            onSelect={handleChangeUnderlying}
+          />
 
           <select
             className="select mono"
-            style={{ width: 'auto', minWidth: 138, padding: '5px 8px' }}
+            style={{ width: 'auto', minWidth: 138, padding: '6px 8px' }}
             value={snapshot?.expiryDate || expiryDate}
             onChange={(e) => setExpiryDate(e.target.value)}
             disabled={!snapshot || snapshot.availableExpiries.length === 0}
@@ -142,12 +157,22 @@ export const OptionsPage: React.FC<OptionsPageProps> = ({
           {snapshot ? (
             <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
               Spot <strong>₹{snapshot.spotPrice.toLocaleString('en-IN')}</strong> · DTE{' '}
-              {snapshot.daysToExpiry}d · {formatIstTimestamp(snapshot.lastUpdated)}
+              {snapshot.daysToExpiry}d · {snapshot.provider} · {formatIstTimestamp(snapshot.lastUpdated)}
             </span>
           ) : null}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setSourceModalOpen(true)}
+            title="Configure Cloudflare Worker URL or Node.js Backend API source for All-Stocks Option Chain"
+          >
+            <Cloud size={13} />
+            Source: {sourceLabel}
+          </button>
+
           <button
             type="button"
             className={`btn btn-sm ${preferences.demoModeEnabled ? 'btn-primary' : ''}`}
@@ -159,12 +184,7 @@ export const OptionsPage: React.FC<OptionsPageProps> = ({
 
           <button type="button" className="btn btn-sm" onClick={() => void refresh()} disabled={loading}>
             <RefreshCw size={13} />
-            Refresh Chain
-          </button>
-
-          <button type="button" className="btn btn-sm" onClick={() => onNavigate('settings')}>
-            <Settings size={13} />
-            {apiHealth.status === 'ONLINE' ? 'API Online' : 'Providers'}
+            Refresh
           </button>
         </div>
       </div>
@@ -173,7 +193,7 @@ export const OptionsPage: React.FC<OptionsPageProps> = ({
         <div className="demo-callout" role="status">
           <AlertTriangle size={15} style={{ flexShrink: 0 }} />
           <span>
-            <strong>DEMO OPTION CHAIN ACTIVE:</strong> Strikes, premiums, Greeks, IV skew, OI walls, and option charts below are Black-Scholes-calibrated synthetic DEMO samples — never real-time NSE/BSE option prices. Configure Upstox API in backend/.env for live option chains.
+            <strong>DEMO OPTION CHAIN ACTIVE ({underlyings.length} F&amp;O Underlyings):</strong> Strikes, premiums, Greeks, IV skew, and option charts below are Black-Scholes-calibrated synthetic DEMO samples. Click <strong>Source</strong> to paste your Cloudflare Worker URL or Backend API for live all-stocks option chains.
           </span>
         </div>
       ) : null}
@@ -209,7 +229,7 @@ export const OptionsPage: React.FC<OptionsPageProps> = ({
         </button>
       </div>
 
-      {/* Selected Option Contract Trade Analysis Panel (Phase 6D) */}
+      {/* Selected Option Contract Trade Analysis Panel */}
       {snapshot && selectedContract ? (
         <OptionTradeAnalysisPanel
           snapshot={snapshot}
@@ -264,6 +284,15 @@ export const OptionsPage: React.FC<OptionsPageProps> = ({
           onDeleteStrategy={deleteStrategy}
         />
       ) : null}
+
+      <OptionSourceModal
+        isOpen={sourceModalOpen}
+        sourceMode={preferences.optionChainSource}
+        workerBaseUrl={preferences.workerBaseUrl}
+        apiBaseUrl={apiHealth.apiBaseUrl}
+        onClose={() => setSourceModalOpen(false)}
+        onSave={(patch) => onUpdatePreferences(patch)}
+      />
     </div>
   );
 };

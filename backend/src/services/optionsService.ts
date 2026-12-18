@@ -1,5 +1,6 @@
 import { serverConfig } from '../config/env';
-import { FNO_UNDERLYING_MAP, FnoUnderlyingSpec } from '../config/fnoInstruments';
+import { FnoUnderlyingSpec } from '../config/fnoInstruments';
+import { resolveDynamicFnoUnderlying } from './fnoMasterService';
 import { DataFreshness } from './providers/ProviderInterface';
 
 export interface BackendOptionLeg {
@@ -56,10 +57,17 @@ function getUpstoxHeaders(): Record<string, string> {
 }
 
 function computeDaysToExpiry(expiryYmd: string): number {
-  const expMs = Date.parse(`${expiryYmd}T10:00:00Z`); // 15:30 IST = 10:00 UTC
+  const expMs = Date.parse(`${expiryYmd}T10:00:00Z`);
   if (Number.isNaN(expMs)) return 1;
   const diffDays = (expMs - Date.now()) / (86400 * 1000);
   return Math.max(0.25, Number(diffDays.toFixed(2)));
+}
+
+function parseNseExpiryToYmd(nseDate: string): string {
+  // e.g. "24-Dec-2026" -> "2026-12-24"
+  const parsed = Date.parse(nseDate);
+  if (Number.isNaN(parsed)) return nseDate;
+  return new Date(parsed).toISOString().slice(0, 10);
 }
 
 function normalizeUpstoxLeg(
@@ -119,26 +127,10 @@ async function fetchUpstoxExpiries(spec: FnoUnderlyingSpec): Promise<string[]> {
   return unique;
 }
 
-/**
- * Fetches official Upstox v2 Option Chain for Indian F&O underlyings.
- * Enforces strict honesty: never fabricates live option chain data when credentials are absent.
- */
-export async function fetchOptionChainFromBroker(
-  rawUnderlying: string,
+async function fetchOptionChainFromUpstox(
+  spec: FnoUnderlyingSpec,
   requestedExpiry?: string
 ): Promise<BackendOptionChainResponse> {
-  if (!serverConfig.upstox.apiKey || !serverConfig.upstox.accessToken) {
-    throw new Error(
-      'Upstox credentials are not configured in backend/.env. Live NSE/BSE Option Chain requires an authorized broker API.'
-    );
-  }
-
-  const key = rawUnderlying.toUpperCase().trim();
-  const spec = FNO_UNDERLYING_MAP[key];
-  if (!spec) {
-    throw new Error(`Underlying "${rawUnderlying}" is not mapped in the F&O Option Chain registry.`);
-  }
-
   const expiries = await fetchUpstoxExpiries(spec);
   if (expiries.length === 0) {
     throw new Error(`No active option expiries returned by Upstox for ${spec.symbol}.`);
@@ -210,4 +202,199 @@ export async function fetchOptionChainFromBroker(
     lastUpdated: new Date().toISOString(),
     rows,
   };
+}
+
+const NSE_INDEX_URL_MAP: Record<string, string> = {
+  'NIFTY 50': 'NIFTY',
+  'BANK NIFTY': 'BANKNIFTY',
+  FINNIFTY: 'FINNIFTY',
+  'MIDCAP NIFTY': 'MIDCPNIFTY',
+};
+
+/**
+ * Optional NSE India public option-chain fetcher for ANY NSE F&O stock or index.
+ * Strictly tagged DELAYED and only attempted when ENABLE_NSE_OPTION_CHAIN_FALLBACK=true.
+ */
+async function fetchOptionChainFromNsePublic(
+  spec: FnoUnderlyingSpec,
+  requestedExpiry?: string
+): Promise<BackendOptionChainResponse> {
+  if (spec.exchange !== 'NSE') {
+    throw new Error(`NSE public fallback does not cover BSE symbol ${spec.symbol}.`);
+  }
+
+  const baseHeaders: Record<string, string> = {
+    'User-Agent':
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+    Accept: 'application/json, text/plain, */*',
+    'Accept-Language': 'en-US,en;q=0.9',
+    Referer: 'https://www.nseindia.com/option-chain',
+  };
+
+  // Cookie warm-up request
+  const warm = await fetch('https://www.nseindia.com/option-chain', { headers: baseHeaders });
+  const rawSetCookie = warm.headers.get('set-cookie') || '';
+  const cookieHeader = rawSetCookie
+    .split(',')
+    .map((part) => part.split(';')[0].trim())
+    .filter(Boolean)
+    .join('; ');
+
+  const isIndex = spec.kind === 'INDEX';
+  const nseSymbol = isIndex ? NSE_INDEX_URL_MAP[spec.symbol] || spec.symbol : spec.symbol;
+  const endpoint = isIndex
+    ? `https://www.nseindia.com/api/option-chain-indices?symbol=${encodeURIComponent(nseSymbol)}`
+    : `https://www.nseindia.com/api/option-chain-equities?symbol=${encodeURIComponent(nseSymbol)}`;
+
+  const resp = await fetch(endpoint, {
+    headers: {
+      ...baseHeaders,
+      ...(cookieHeader ? { Cookie: cookieHeader } : {}),
+    },
+  });
+
+  if (!resp.ok) {
+    throw new Error(`NSE public option-chain HTTP ${resp.status} for ${nseSymbol}`);
+  }
+
+  const body = (await resp.json()) as {
+    records?: {
+      expiryDates?: string[];
+      underlyingValue?: number;
+      data?: Array<{
+        strikePrice: number;
+        expiryDate: string;
+        CE?: Record<string, unknown>;
+        PE?: Record<string, unknown>;
+      }>;
+    };
+  };
+
+  const records = body.records;
+  if (!records || !Array.isArray(records.data) || records.data.length === 0) {
+    throw new Error(`NSE returned empty option chain for ${nseSymbol}.`);
+  }
+
+  const rawExpiries = records.expiryDates || [];
+  const expiryPairs = rawExpiries.map((raw) => ({ raw, ymd: parseNseExpiryToYmd(raw) }));
+  const chosenPair =
+    (requestedExpiry && expiryPairs.find((p) => p.ymd === requestedExpiry || p.raw === requestedExpiry)) ||
+    expiryPairs[0];
+
+  if (!chosenPair) {
+    throw new Error(`No expiry dates available from NSE for ${nseSymbol}.`);
+  }
+
+  const spotPrice = Number(records.underlyingValue ?? 0);
+  const filtered = records.data.filter((r) => r.expiryDate === chosenPair.raw);
+
+  let atmStrike = filtered[0]?.strikePrice ?? 0;
+  let minDiff = Infinity;
+  for (const r of filtered) {
+    const diff = Math.abs(r.strikePrice - spotPrice);
+    if (diff < minDiff) {
+      minDiff = diff;
+      atmStrike = r.strikePrice;
+    }
+  }
+
+  const mapNseLeg = (strike: number, type: 'CE' | 'PE', raw?: Record<string, unknown>): BackendOptionLeg | null => {
+    if (!raw) return null;
+    const ltp = Number(raw.lastPrice ?? 0);
+    const chg = Number(raw.change ?? 0);
+    const pChg = Number(raw.pChange ?? 0);
+    const oi = Number(raw.openInterest ?? 0) * spec.lotSize;
+    const chgOi = Number(raw.changeinOpenInterest ?? 0) * spec.lotSize;
+    const ivVal = Number(raw.impliedVolatility ?? 0);
+    return {
+      instrumentKey: `NSE_${spec.symbol}_${chosenPair.ymd}_${strike}_${type}`,
+      strike,
+      optionType: type,
+      ltp: Number(ltp.toFixed(2)),
+      change: Number(chg.toFixed(2)),
+      changePercent: Number(pChg.toFixed(2)),
+      volume: Number(raw.totalTradedVolume ?? 0),
+      oi,
+      prevOi: Math.max(0, oi - chgOi),
+      changeInOi: chgOi,
+      bid: raw.bidprice !== undefined ? Number(raw.bidprice) : null,
+      ask: raw.askPrice !== undefined ? Number(raw.askPrice) : null,
+      iv: ivVal > 0 ? Number(ivVal.toFixed(2)) : null,
+      prevIv: null,
+      delta: null,
+      gamma: null,
+      theta: null,
+      vega: null,
+    };
+  };
+
+  const rows: BackendOptionChainRow[] = filtered
+    .map((r) => ({
+      strike: r.strikePrice,
+      isAtm: r.strikePrice === atmStrike,
+      call: mapNseLeg(r.strikePrice, 'CE', r.CE),
+      put: mapNseLeg(r.strikePrice, 'PE', r.PE),
+    }))
+    .sort((a, b) => a.strike - b.strike);
+
+  return {
+    available: true,
+    underlying: spec.symbol,
+    displayName: spec.displayName,
+    exchange: spec.exchange,
+    lotSize: spec.lotSize,
+    strikeStep: spec.strikeStep,
+    spotPrice: Number(spotPrice.toFixed(2)),
+    spotChangePercent: 0,
+    expiryDate: chosenPair.ymd,
+    availableExpiries: expiryPairs.map((p) => p.ymd).slice(0, 8),
+    daysToExpiry: computeDaysToExpiry(chosenPair.ymd),
+    freshness: 'DELAYED',
+    provider: 'nse-public',
+    lastUpdated: new Date().toISOString(),
+    rows,
+  };
+}
+
+/**
+ * Fetches Option Chain for ANY NSE/BSE F&O stock or index.
+ * 1) Resolves symbol dynamically via Upstox NSE master + 210 built-in F&O specs.
+ * 2) Uses official Upstox v2 Option Chain when credentials are configured.
+ * 3) Optionally falls back to NSE public Option Chain (tagged DELAYED) if ENABLE_NSE_OPTION_CHAIN_FALLBACK=true.
+ */
+export async function fetchOptionChainFromBroker(
+  rawUnderlying: string,
+  requestedExpiry?: string
+): Promise<BackendOptionChainResponse> {
+  const resolved = await resolveDynamicFnoUnderlying(rawUnderlying);
+  const spec: FnoUnderlyingSpec = resolved || {
+    symbol: rawUnderlying.toUpperCase().trim(),
+    displayName: rawUnderlying.toUpperCase().trim(),
+    exchange: 'NSE',
+    kind: 'STOCK',
+    sector: 'F&O',
+    lotSize: 1,
+    strikeStep: 10,
+    weeklyExpiryWeekday: null,
+    upstoxKey: '',
+  };
+
+  const hasUpstox = Boolean(serverConfig.upstox.apiKey && serverConfig.upstox.accessToken && spec.upstoxKey);
+  if (hasUpstox) {
+    try {
+      return await fetchOptionChainFromUpstox(spec, requestedExpiry);
+    } catch (err) {
+      if (!serverConfig.enableNseOptionChainFallback) {
+        throw err;
+      }
+    }
+  }
+
+  if (serverConfig.enableNseOptionChainFallback) {
+    return fetchOptionChainFromNsePublic(spec, requestedExpiry);
+  }
+
+  throw new Error(
+    `Option Chain for ${spec.symbol} requires UPSTOX_API_KEY & UPSTOX_ACCESS_TOKEN in backend/.env (or ENABLE_NSE_OPTION_CHAIN_FALLBACK=true on a local PC), or configure a Cloudflare Worker URL in Options → Data Source.`
+  );
 }

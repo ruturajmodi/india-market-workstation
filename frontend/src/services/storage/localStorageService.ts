@@ -14,6 +14,8 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   sidebarCollapsed: false,
   activeProvider: 'upstox',
   apiBaseUrlOverride: '',
+  workerBaseUrl: '',
+  optionChainSource: 'auto',
   defaultTimeframe: '5m',
   activeChartSymbol: 'NIFTY 50',
   selectedAnalysisSymbol: 'RELIANCE',

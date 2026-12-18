@@ -8,7 +8,7 @@ import {
   ScannerDatasetResponse,
   Timeframe,
 } from '../../types/market';
-import { OptionChainSnapshot } from '../../types/options';
+import { FnoUnderlyingDirectory, OptionChainSnapshot } from '../../types/options';
 
 export interface IMarketDataAdapter {
   readonly id: string;
@@ -27,6 +27,7 @@ export interface IMarketDataAdapter {
     symbols?: string[],
     providerOverride?: string
   ): Promise<ScannerDatasetResponse>;
+  getFnoUnderlyings(forceRefresh?: boolean): Promise<FnoUnderlyingDirectory>;
   getOptionChain(symbol: string, expiryDate?: string): Promise<OptionChainSnapshot>;
   getFiiDii(): Promise<FiiDiiDataset>;
   getProviderHealth(): Promise<ProviderHealth[]>;

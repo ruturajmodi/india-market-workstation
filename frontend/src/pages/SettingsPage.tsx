@@ -5,6 +5,7 @@ import { formatIstTimestamp } from '../config/marketHours';
 import { PwaLifecycleState } from '../hooks/usePwaLifecycle';
 import { indexedDbService } from '../services/storage';
 import { ApiHealthSnapshot, MarketSessionInfo, ProviderHealth, Timeframe } from '../types/market';
+import { OptionChainSourceMode } from '../types/options';
 import { NavRouteId } from '../types/navigation';
 import { StorageBackupPayload, UserPreferences } from '../types/preferences';
 import { Card } from '../components/common/Card';
@@ -38,13 +39,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onNavigate,
 }) => {
   const [apiUrlInput, setApiUrlInput] = useState(preferences.apiBaseUrlOverride);
+  const [workerUrlInput, setWorkerUrlInput] = useState(preferences.workerBaseUrl);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleSaveApiUrl = (e: React.FormEvent) => {
     e.preventDefault();
-    onUpdatePreferences({ apiBaseUrlOverride: apiUrlInput.trim() });
+    onUpdatePreferences({ apiBaseUrlOverride: apiUrlInput.trim(), workerBaseUrl: workerUrlInput.trim().replace(/\/+$/, '') });
     window.setTimeout(() => onRefreshHealth(), 50);
   };
 
@@ -172,6 +174,41 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <small style={{ color: 'var(--text-muted)' }}>
                     Leave blank to use default build URL ({APP_CONFIG.defaultApiBaseUrl || 'not set'}).
                   </small>
+                </div>
+
+                <div>
+                  <label htmlFor="worker-url" style={{ display: 'block', fontWeight: 500, marginBottom: 4 }}>
+                    Cloudflare Worker URL (All-Stocks Option Chain)
+                  </label>
+                  <input
+                    id="worker-url"
+                    className="input mono"
+                    type="url"
+                    placeholder="https://imw-option-chain-worker.your-name.workers.dev"
+                    value={workerUrlInput}
+                    onChange={(e) => setWorkerUrlInput(e.target.value)}
+                  />
+                  <small style={{ color: 'var(--text-muted)' }}>
+                    Deploy <code>worker/option-chain-worker.js</code> with <code>UPSTOX_ACCESS_TOKEN</code> secret for serverless all-stocks F&amp;O chains.
+                  </small>
+                </div>
+
+                <div>
+                  <label htmlFor="oc-source-select" style={{ display: 'block', fontWeight: 500, marginBottom: 4 }}>
+                    Option Chain Data Source
+                  </label>
+                  <select
+                    id="oc-source-select"
+                    className="select"
+                    value={preferences.optionChainSource}
+                    onChange={(e) =>
+                      onUpdatePreferences({ optionChainSource: e.target.value as OptionChainSourceMode })
+                    }
+                  >
+                    <option value="auto">Auto (Cloudflare Worker → Backend API)</option>
+                    <option value="worker">Cloudflare Worker Only</option>
+                    <option value="backend">Node.js Backend API Only</option>
+                  </select>
                 </div>
 
                 <div>

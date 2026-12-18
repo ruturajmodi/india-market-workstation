@@ -3,6 +3,7 @@ import { cacheService } from '../services/cacheService';
 import { buildHeatmapSnapshot } from '../services/heatmapService';
 import { buildMarketOverview, fetchOfficialNseFiiDii } from '../services/marketOverviewService';
 import { providerRegistry } from '../services/providers/ProviderRegistry';
+import { getAllFnoUnderlyings } from '../services/fnoMasterService';
 import { fetchOptionChainFromBroker } from '../services/optionsService';
 import { buildScannerDataset } from '../services/scannerService';
 
@@ -205,6 +206,16 @@ marketRouter.get('/option-chain/:symbol', async (req: Request, res: Response, ne
     const chain = await fetchOptionChainFromBroker(symbol, expiry);
     cacheService.set(cacheKey, chain, 15);
     res.json({ ok: true, cached: false, data: chain });
+  } catch (error) {
+    next(error);
+  }
+});
+
+marketRouter.get('/fno-underlyings', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const force = req.query.refresh === 'true';
+    const data = await getAllFnoUnderlyings(force);
+    res.json({ ok: true, data });
   } catch (error) {
     next(error);
   }

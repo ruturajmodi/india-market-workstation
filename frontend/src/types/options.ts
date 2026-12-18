@@ -158,3 +158,37 @@ export interface OptionContractSignal {
   bias: 'BULLISH' | 'BEARISH' | 'NEUTRAL' | 'CAUTION';
   detail: string;
 }
+
+export type OptionChainSourceMode = 'auto' | 'worker' | 'backend';
+
+export interface FnoUnderlyingItem {
+  symbol: string;
+  displayName: string;
+  exchange: 'NSE' | 'BSE';
+  kind: 'INDEX' | 'STOCK';
+  sector: string;
+  lotSize: number;
+  strikeStep: number;
+  weeklyExpiryWeekday: number | null;
+}
+
+export interface FnoUnderlyingDirectory {
+  source: string;
+  lastUpdated: string;
+  count: number;
+  underlyings: FnoUnderlyingItem[];
+}
+
+export interface WorkerHealthStatus {
+  ok: boolean;
+  service: string;
+  version?: string;
+  configured: boolean;
+  providers?: {
+    upstox?: string;
+    nseFallback?: string;
+  };
+  latencyMs?: number;
+  timestamp: string;
+  error?: string;
+}

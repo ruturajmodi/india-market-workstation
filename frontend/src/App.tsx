@@ -26,6 +26,7 @@ export const App: React.FC = () => {
   const [analysisReturnRoute, setAnalysisReturnRoute] = useState<'scanner' | 'heatmap' | 'dashboard' | 'signals'>('heatmap');
   const [focusedSignal, setFocusedSignal] = useState<TradingSignal | null>(null);
   const [pendingOrderPrefill, setPendingOrderPrefill] = useState<OrderPrefillPayload | null>(null);
+  const [pendingOptionSymbol, setPendingOptionSymbol] = useState<string | null>(null);
   const { preferences, updatePreferences, resetPreferences } = usePreferences();
   const sessionInfo = useMarketSession();
   const isOnline = useNetworkStatus();
@@ -63,6 +64,11 @@ export const App: React.FC = () => {
   const handlePaperTradePrefill = useCallback((prefill: OrderPrefillPayload) => {
     setPendingOrderPrefill(prefill);
     setActiveRoute('positions');
+  }, []);
+
+  const handleOpenOptionChain = useCallback((symbol: string) => {
+    setPendingOptionSymbol(symbol);
+    setActiveRoute('options');
   }, []);
 
   const handlePaperTradeSignal = useCallback(
@@ -155,6 +161,8 @@ export const App: React.FC = () => {
     if (activeRoute === 'options') {
       return (
         <OptionsPage
+          initialUnderlying={pendingOptionSymbol}
+          onClearInitialUnderlying={() => setPendingOptionSymbol(null)}
           preferences={preferences}
           onUpdatePreferences={updatePreferences}
           apiHealth={health}
@@ -190,6 +198,7 @@ export const App: React.FC = () => {
           onUpdatePreferences={updatePreferences}
           isOnline={isOnline}
           onPaperTrade={handlePaperTradePrefill}
+          onOpenOptionChain={handleOpenOptionChain}
           onNavigate={setActiveRoute}
         />
       );
