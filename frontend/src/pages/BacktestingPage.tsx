@@ -76,7 +76,7 @@ export const BacktestingPage: React.FC<BacktestingPageProps> = ({
     try {
       let candles: NormalizedCandle[] = [];
       let freshness: DataFreshness = 'UNAVAILABLE';
-      let provider = preferences.activeProvider;
+      let provider: string = preferences.activeProvider;
 
       if (preferences.demoModeEnabled) {
         candles = buildDemoHistoricalRangeCandles(

@@ -45,7 +45,7 @@ const MASTER_TTL_MS = 6 * 60 * 60 * 1000;
 function corsHeaders(env) {
   return {
     'Access-Control-Allow-Origin': env.ALLOWED_ORIGIN || '*',
-    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Accept',
     'Content-Type': 'application/json; charset=utf-8',
   };
@@ -269,6 +269,100 @@ async function fetchUpstoxOptionChain(spec, requestedExpiry, accessToken) {
   };
 }
 
+
+const WORKER_RSS_SOURCES = [
+  { id: 'rbi-press', name: 'Reserve Bank of India (Press Releases)', url: 'https://rbi.org.in/pressreleases_rss.xml', defaultCategory: 'RBI' },
+  { id: 'et-markets', name: 'The Economic Times', url: 'https://economictimes.indiatimes.com/rssfeedsdefault.cms', defaultCategory: 'STOCKS' },
+  { id: 'mint-markets', name: 'Livemint Markets', url: 'https://www.livemint.com/rss/markets', defaultCategory: 'STOCKS' },
+  { id: 'mint-companies', name: 'Livemint Companies', url: 'https://www.livemint.com/rss/companies', defaultCategory: 'CORPORATE_RESULTS' },
+  { id: 'mint-news', name: 'Livemint News', url: 'https://www.livemint.com/rss/news', defaultCategory: 'POLICIES' },
+];
+
+function decodeWorkerXml(text) {
+  return String(text || '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractWorkerTag(block, tag) {
+  const re = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i');
+  const m = block.match(re);
+  return m ? decodeWorkerXml(m[1]) : '';
+}
+
+function classifyWorkerNews(headline, fallback) {
+  const h = headline.toLowerCase();
+  if (fallback === 'RBI' || /\b(rbi|reserve bank|mpc|repo rate|vrr|t-bill|sgb|monetary policy)\b/.test(h)) return 'RBI';
+  if (/\b(q1|q2|q3|q4|quarterly result|earnings|net profit|ebitda|dividend|buyback|results)\b/.test(h)) return 'CORPORATE_RESULTS';
+  if (/\b(upcoming|ipo|next week|scheduled|ahead of|coming up|listing)\b/.test(h)) return 'COMING_UP';
+  if (/\b(us fed|fomc|wall street|nasdaq|dow jones|s&p 500|brent crude|dollar index|global)\b/.test(h)) return 'GLOBAL_MARKETS';
+  if (/\b(gdp|cpi|wpi|inflation|iip|pmi|trade deficit|gst collection|macro)\b/.test(h)) return 'ECONOMIC_EVENTS';
+  if (/\b(sebi|finance ministry|budget|government|policy|cabinet|regulation|circular)\b/.test(h)) return 'POLICIES';
+  return fallback;
+}
+
+async function fetchWorkerVerifiedNews() {
+  const errors = [];
+  let succeeded = 0;
+  const all = [];
+  await Promise.all(
+    WORKER_RSS_SOURCES.map(async (src) => {
+      try {
+        const resp = await fetch(src.url, { cf: { cacheTtl: 300, cacheEverything: true } });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const xml = await resp.text();
+        const items = xml.match(/<item\b[\s\S]*?<\/item>/gi) || [];
+        if (items.length > 0) succeeded += 1;
+        for (let i = 0; i < Math.min(items.length, 15); i += 1) {
+          const b = items[i];
+          const headline = extractWorkerTag(b, 'title');
+          const link = extractWorkerTag(b, 'link');
+          const pubRaw = extractWorkerTag(b, 'pubDate');
+          if (!headline || !link || !/^https?:\/\//i.test(link)) continue;
+          const parsedDate = Date.parse(pubRaw);
+          all.push({
+            id: `${src.id}-${i}-${headline.length}`,
+            headline,
+            source: src.name,
+            publishedAt: Number.isNaN(parsedDate) ? new Date().toISOString() : new Date(parsedDate).toISOString(),
+            category: classifyWorkerNews(headline, src.defaultCategory),
+            relevantSymbols: [],
+            relevantSector: null,
+            url: link,
+          });
+        }
+      } catch (e) {
+        errors.push(`${src.name}: ${e instanceof Error ? e.message : 'Failed'}`);
+      }
+    })
+  );
+
+  const map = new Map();
+  for (const a of all) {
+    const k = a.headline.toLowerCase().slice(0, 72);
+    if (!map.has(k)) map.set(k, a);
+  }
+  const articles = Array.from(map.values())
+    .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
+    .slice(0, 60);
+
+  return {
+    available: articles.length > 0,
+    lastUpdated: new Date().toISOString(),
+    sourcesChecked: WORKER_RSS_SOURCES.length,
+    sourcesSucceeded: succeeded,
+    errors,
+    articles,
+  };
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') {
@@ -286,7 +380,8 @@ export default {
           {
             ok: true,
             service: 'india-market-workstation-option-chain-worker',
-            version: '1.0.0',
+            version: '1.1.0',
+            telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID),
             configured: hasUpstox,
             providers: {
               upstox: hasUpstox ? 'CONFIGURED' : 'MISSING_SECRET',
@@ -297,6 +392,40 @@ export default {
           200,
           env
         );
+      }
+
+      // 1b. Verified Indian Market RSS News (/news or /api/news)
+      if (path === '/news' || path === '/api/news') {
+        const feed = await fetchWorkerVerifiedNews();
+        return jsonResponse({ ok: true, cached: false, data: feed }, 200, env, 180);
+      }
+
+      // 1c. Server-side Telegram Alert Relay (POST /notify/telegram or /api/notify/send)
+      if ((path === '/notify/telegram' || path === '/api/notify/send') && request.method === 'POST') {
+        if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) {
+          return jsonResponse(
+            { ok: false, error: 'TELEGRAM_UNCONFIGURED', message: 'Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID as Cloudflare Worker Secrets.' },
+            503,
+            env
+          );
+        }
+        const body = await request.json().catch(() => ({}));
+        const title = String(body.title || 'Market Workstation Alert').slice(0, 140);
+        const message = String(body.message || '').slice(0, 900);
+        const tgResp = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: env.TELEGRAM_CHAT_ID,
+            text: `[IMW Alert] ${title}\n${message}`,
+            disable_web_page_preview: true,
+          }),
+        });
+        const tgBody = await tgResp.json().catch(() => null);
+        if (!tgResp.ok || !tgBody?.ok) {
+          return jsonResponse({ ok: false, error: 'TELEGRAM_FAILED', message: tgBody?.description || `HTTP ${tgResp.status}` }, 502, env);
+        }
+        return jsonResponse({ ok: true, data: { delivered: true, channel: 'telegram', detail: 'Delivered via Cloudflare Worker.', timestamp: new Date().toISOString() } }, 200, env);
       }
 
       // 2. All NSE/BSE F&O Underlyings Directory

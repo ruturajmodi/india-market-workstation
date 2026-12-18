@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, Moon, RefreshCw, Sun } from 'lucide-react';
+import { Activity, Bell, Moon, RefreshCw, Sun } from 'lucide-react';
 import { APP_CONFIG } from '../../config/appConfig';
 import { ApiHealthSnapshot, MarketSessionInfo } from '../../types/market';
 import { ThemeMode, TradingMode } from '../../types/preferences';
@@ -15,6 +15,8 @@ interface TopMarketBarProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
   onOpenSettings: () => void;
+  unreadAlertsCount?: number;
+  onOpenAlerts?: () => void;
 }
 
 export const TopMarketBar: React.FC<TopMarketBarProps> = ({
@@ -27,6 +29,8 @@ export const TopMarketBar: React.FC<TopMarketBarProps> = ({
   theme,
   onToggleTheme,
   onOpenSettings,
+  unreadAlertsCount = 0,
+  onOpenAlerts,
 }) => {
   const sessionTone =
     sessionInfo.session === 'OPEN'
@@ -62,6 +66,21 @@ export const TopMarketBar: React.FC<TopMarketBarProps> = ({
           tone={tradingMode === 'PAPER' ? 'info' : 'negative'}
           title="Paper trading is the default safe mode. Live trading stays disabled until explicitly authorized."
         />
+
+        {onOpenAlerts ? (
+          <button
+            type="button"
+            className="btn-icon alert-bell-btn"
+            onClick={onOpenAlerts}
+            title="Open Alerts & Notifications Center"
+            aria-label="Open Alerts and Notifications Center"
+          >
+            <Bell size={15} />
+            {unreadAlertsCount > 0 ? (
+              <span className="alert-bell-badge mono">{unreadAlertsCount > 9 ? '9+' : unreadAlertsCount}</span>
+            ) : null}
+          </button>
+        ) : null}
 
         <button
           type="button"

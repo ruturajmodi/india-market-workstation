@@ -22,6 +22,7 @@ import { PwaLifecycleState } from '../../hooks/usePwaLifecycle';
 import { ApiHealthSnapshot, MarketSessionInfo } from '../../types/market';
 import { NavRouteId } from '../../types/navigation';
 import { ThemeMode, TradingMode } from '../../types/preferences';
+import { InAppToastHost } from './InAppToastHost';
 import { PwaBanners } from './PwaBanners';
 import { TopMarketBar } from './TopMarketBar';
 
@@ -54,6 +55,8 @@ interface AppShellProps {
   onToggleTheme: () => void;
   isOnline: boolean;
   pwa: PwaLifecycleState;
+  unreadAlertsCount?: number;
+  onOpenAlerts?: () => void;
   children: React.ReactNode;
 }
 
@@ -71,6 +74,8 @@ export const AppShell: React.FC<AppShellProps> = ({
   onToggleTheme,
   isOnline,
   pwa,
+  unreadAlertsCount,
+  onOpenAlerts,
   children,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -144,9 +149,12 @@ export const AppShell: React.FC<AppShellProps> = ({
           theme={theme}
           onToggleTheme={onToggleTheme}
           onOpenSettings={() => onSelectRoute('settings')}
+          unreadAlertsCount={unreadAlertsCount}
+          onOpenAlerts={onOpenAlerts}
         />
         <PwaBanners isOnline={isOnline} pwa={pwa} />
         <main className="main-content">{children}</main>
+        <InAppToastHost />
       </div>
 
       {/* Mobile Bottom Navigation */}

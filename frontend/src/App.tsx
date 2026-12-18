@@ -1,16 +1,18 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { NAVIGATION_ITEMS } from './config/appConfig';
 import { useApiHealth } from './hooks/useApiHealth';
 import { useMarketSession } from './hooks/useMarketSession';
 import { useNetworkStatus } from './hooks/useNetworkStatus';
 import { usePreferences } from './hooks/usePreferences';
 import { usePwaLifecycle } from './hooks/usePwaLifecycle';
+import { indexedDbService } from './services/storage';
 import { AppShell } from './components/layout/AppShell';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { BacktestingPage } from './pages/BacktestingPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { HeatmapPage } from './pages/HeatmapPage';
 import { MarketsPage } from './pages/MarketsPage';
+import { NewsEventsPage } from './pages/NewsEventsPage';
 import { OptionsPage } from './pages/OptionsPage';
 import { PhaseShellPage } from './pages/PhaseShellPage';
 import { PositionsPage } from './pages/PositionsPage';
@@ -25,16 +27,26 @@ import { OrderPrefillPayload } from './types/trading';
 
 export const App: React.FC = () => {
   const [activeRoute, setActiveRoute] = useState<NavRouteId>('dashboard');
+  const [newsInitialTab, setNewsInitialTab] = useState<'news' | 'alerts'>('news');
+  const [unreadAlertsCount, setUnreadAlertsCount] = useState(0);
   const [analysisReturnRoute, setAnalysisReturnRoute] = useState<'scanner' | 'heatmap' | 'dashboard' | 'signals'>('heatmap');
   const [focusedSignal, setFocusedSignal] = useState<TradingSignal | null>(null);
   const [pendingOrderPrefill, setPendingOrderPrefill] = useState<OrderPrefillPayload | null>(null);
   const [pendingOptionSymbol, setPendingOptionSymbol] = useState<string | null>(null);
   const [analyticsBacktestId, setAnalyticsBacktestId] = useState<string | null>(null);
+
   const { preferences, updatePreferences, resetPreferences } = usePreferences();
   const sessionInfo = useMarketSession();
   const isOnline = useNetworkStatus();
   const pwa = usePwaLifecycle();
   const { health, checking, refresh } = useApiHealth();
+
+  useEffect(() => {
+    void indexedDbService
+      .getAlertHistory()
+      .then((logs) => setUnreadAlertsCount(logs.filter((l) => !l.read).length))
+      .catch(() => undefined);
+  }, []);
 
   const currentNav = NAVIGATION_ITEMS.find((item) => item.id === activeRoute) || NAVIGATION_ITEMS[0];
 
@@ -225,6 +237,20 @@ export const App: React.FC = () => {
       );
     }
 
+    if (activeRoute === 'news') {
+      return (
+        <NewsEventsPage
+          initialTab={newsInitialTab}
+          preferences={preferences}
+          sessionInfo={sessionInfo}
+          isOnline={isOnline}
+          onSelectStock={(sym) => handleOpenStockAnalysis(sym, 'dashboard')}
+          onNavigate={setActiveRoute}
+          onUnreadCountChange={setUnreadAlertsCount}
+        />
+      );
+    }
+
     if (activeRoute === 'analytics') {
       return (
         <AnalyticsPage
@@ -264,7 +290,10 @@ export const App: React.FC = () => {
   return (
     <AppShell
       activeRoute={activeRoute}
-      onSelectRoute={setActiveRoute}
+      onSelectRoute={(route) => {
+        if (route === 'news') setNewsInitialTab('news');
+        setActiveRoute(route);
+      }}
       sidebarCollapsed={preferences.sidebarCollapsed}
       onToggleSidebar={() => updatePreferences({ sidebarCollapsed: !preferences.sidebarCollapsed })}
       sessionInfo={sessionInfo}
@@ -278,6 +307,11 @@ export const App: React.FC = () => {
       }
       isOnline={isOnline}
       pwa={pwa}
+      unreadAlertsCount={unreadAlertsCount}
+      onOpenAlerts={() => {
+        setNewsInitialTab('alerts');
+        setActiveRoute('news');
+      }}
     >
       {renderPage()}
     </AppShell>

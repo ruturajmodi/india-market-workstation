@@ -2543,3 +2543,124 @@ textarea {
     font-size: 10.5px;
   }
 }
+
+
+/* =========================================================
+   PHASE 8 — NEWS, ALERTS, TOASTS & SETTINGS
+   ========================================================= */
+.news-cat-scroll {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.news-cat-scroll::-webkit-scrollbar {
+  height: 5px;
+}
+
+.news-cat-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+.news-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.news-card {
+  padding: 11px 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.news-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.news-headline-link {
+  color: var(--text-primary);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 1.4;
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.news-headline-link:hover {
+  color: var(--accent-primary);
+  text-decoration: underline;
+}
+
+/* Topbar Alert Bell */
+.alert-bell-btn {
+  position: relative;
+}
+
+.alert-bell-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--market-down);
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Floating In-App Toast Stack */
+.toast-host {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(360px, calc(100vw - 24px));
+}
+
+.toast-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--status-info);
+  box-shadow: var(--shadow-md);
+}
+
+.toast-card.warning {
+  border-left-color: var(--status-warn);
+}
+
+.toast-card.critical {
+  border-left-color: var(--market-down);
+}
+
+@media (max-width: 768px) {
+  .toast-host {
+    bottom: calc(var(--mobile-nav-height) + 10px);
+    right: 12px;
+  }
+}

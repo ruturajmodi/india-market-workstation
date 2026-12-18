@@ -461,7 +461,6 @@ export function runBacktest(
   const rawSplitSum = Math.max(1, config.tp1BookPct + config.tp2BookPct + config.tp3BookPct);
   const w1 = config.tp1BookPct / rawSplitSum;
   const w2 = config.tp2BookPct / rawSplitSum;
-  const w3 = 1 - w1 - w2;
 
   for (let i = 25; i < n - 1; i += 1) {
     const sigBar = sorted[i];

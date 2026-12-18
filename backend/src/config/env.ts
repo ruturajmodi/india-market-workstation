@@ -18,6 +18,12 @@ export interface ServerConfig {
   };
   enableYahooFallback: boolean;
   enableNseOptionChainFallback: boolean;
+  enableNewsFeeds: boolean;
+  notifications: {
+    telegramBotToken: string;
+    telegramChatId: string;
+    customWebhookUrl: string;
+  };
   enableLiveTrading: boolean;
 }
 
@@ -39,5 +45,11 @@ export const serverConfig: ServerConfig = {
   },
   enableYahooFallback: process.env.ENABLE_YAHOO_FALLBACK === 'true',
   enableNseOptionChainFallback: process.env.ENABLE_NSE_OPTION_CHAIN_FALLBACK === 'true',
+  enableNewsFeeds: process.env.ENABLE_NEWS_FEEDS !== 'false',
+  notifications: {
+    telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || '',
+    telegramChatId: process.env.TELEGRAM_CHAT_ID || '',
+    customWebhookUrl: process.env.CUSTOM_WEBHOOK_URL || '',
+  },
   enableLiveTrading: process.env.ENABLE_LIVE_TRADING === 'true',
 };

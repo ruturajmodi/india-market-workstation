@@ -174,6 +174,8 @@ export interface ProviderHealth {
   configured: boolean;
   status: 'CONNECTED' | 'UNCONFIGURED' | 'DEGRADED' | 'ERROR';
   freshnessCapability: 'LIVE' | 'DELAYED';
+  dataDelaySeconds?: number;
+  requestStatus?: string;
   lastSuccessfulUpdate: string | null;
   lastError: string | null;
   notes: string;
@@ -188,6 +190,14 @@ export interface ApiHealthSnapshot {
   lastSuccessfulUpdate: string | null;
   lastError: string | null;
   defaultProvider: string | null;
+  totalChecks?: number;
+  failedChecks?: number;
+  cacheStats?: {
+    keys: number;
+    hits: number;
+    misses: number;
+    ttlSeconds: number;
+  } | null;
   providers: ProviderHealth[];
 }
 

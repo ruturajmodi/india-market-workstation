@@ -164,6 +164,6 @@ export async function getAllFnoUnderlyings(forceRefresh = false): Promise<{
 export async function resolveDynamicFnoUnderlying(rawSymbol: string): Promise<FnoUnderlyingSpec | null> {
   const cleaned = rawSymbol.toUpperCase().trim();
   const canonical = SYMBOL_NORMALIZE_MAP[cleaned] || cleaned;
-  const master = await getAllFnoUnderlyings(false);
+  await getAllFnoUnderlyings(false);
   return masterCache?.map[canonical] || FNO_UNDERLYING_MAP[canonical] || null;
 }

@@ -1,21 +1,31 @@
 import { Router, Request, Response } from 'express';
 import { cacheService } from '../services/cacheService';
+import { getNotificationChannelsStatus } from '../services/notificationService';
 import { providerRegistry } from '../services/providers/ProviderRegistry';
 import { serverConfig } from '../config/env';
 
 export const healthRouter = Router();
 
 healthRouter.get('/', (_req: Request, res: Response) => {
+  const cacheStats = cacheService.stats();
+  const providers = providerRegistry.listHealth().map((p) => ({
+    ...p,
+    dataDelaySeconds: p.freshnessCapability === 'LIVE' ? 0 : 900,
+    requestStatus: p.configured ? (p.lastError ? 'DEGRADED' : 'OK') : 'IDLE',
+  }));
+
   res.json({
     ok: true,
     service: 'india-market-workstation-backend',
-    version: '0.8.0',
-    phase: 7,
+    version: '0.9.0',
+    phase: 8,
     environment: serverConfig.nodeEnv,
     serverTimeUtc: new Date().toISOString(),
     defaultProvider: serverConfig.defaultProvider,
     liveTradingEnabled: serverConfig.enableLiveTrading,
-    cache: cacheService.stats(),
-    providers: providerRegistry.listHealth(),
+    newsFeedsEnabled: serverConfig.enableNewsFeeds,
+    notifications: getNotificationChannelsStatus(),
+    cache: cacheStats,
+    providers,
   });
 });

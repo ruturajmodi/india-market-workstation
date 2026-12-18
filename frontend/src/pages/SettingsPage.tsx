@@ -1,17 +1,39 @@
-import React, { useRef, useState } from 'react';
-import { Activity, Download, FlaskConical, RefreshCw, RotateCcw, Upload } from 'lucide-react';
-import { APP_CONFIG } from '../config/appConfig';
-import { formatIstTimestamp } from '../config/marketHours';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Activity,
+  Download,
+  FileSpreadsheet,
+  FlaskConical,
+  RefreshCw,
+  RotateCcw,
+  Upload,
+} from 'lucide-react';
+import { APP_CONFIG, DEFAULT_INDICATOR_SETTINGS } from '../config/appConfig';
 import { PwaLifecycleState } from '../hooks/usePwaLifecycle';
-import { indexedDbService } from '../services/storage';
-import { ApiHealthSnapshot, MarketSessionInfo, ProviderHealth, Timeframe } from '../types/market';
-import { OptionChainSourceMode } from '../types/options';
+import { liveBrokerClient } from '../services/broker/liveBrokerClient';
+import { DB_NAME, DB_SCHEMA_VERSION, indexedDbService } from '../services/storage';
+import { ApiHealthSnapshot, MarketSessionInfo, Timeframe } from '../types/market';
 import { NavRouteId } from '../types/navigation';
+import { OptionChainSourceMode } from '../types/options';
 import { StorageBackupPayload, UserPreferences } from '../types/preferences';
+import { BrokerConnectionStatus } from '../types/trading';
 import { Card } from '../components/common/Card';
-import { DataTable, DataTableColumn } from '../components/common/DataTable';
-import { StatusBadge } from '../components/common/StatusBadge';
+import { LiveBrokerPanel } from '../components/positions/LiveBrokerPanel';
+import { RiskManagementPanel } from '../components/positions/RiskManagementPanel';
+import { ApiHealthMonitorPanel } from '../components/settings/ApiHealthMonitorPanel';
+import { NotificationSettingsPanel } from '../components/settings/NotificationSettingsPanel';
+import { WatchlistManagerPanel } from '../components/settings/WatchlistManagerPanel';
+import { StrategyLibraryPanel } from '../components/signals/StrategyLibraryPanel';
 import { SystemDiagnosticsPage } from './SystemDiagnosticsPage';
+
+type SettingsTab =
+  | 'providers'
+  | 'watchlists'
+  | 'strategies_risk'
+  | 'charts_notifications'
+  | 'backup_version'
+  | 'api_health'
+  | 'diagnostics';
 
 interface SettingsPageProps {
   preferences: UserPreferences;
@@ -38,16 +60,47 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   pwa,
   onNavigate,
 }) => {
+  const [activeTab, setActiveTab] = useState<SettingsTab>('providers');
   const [apiUrlInput, setApiUrlInput] = useState(preferences.apiBaseUrlOverride);
   const [workerUrlInput, setWorkerUrlInput] = useState(preferences.workerBaseUrl);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
-  const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [brokerStatus, setBrokerStatus] = useState<BrokerConnectionStatus | null>(null);
+  const [brokerChecking, setBrokerChecking] = useState(false);
+  const [storeCounts, setStoreCounts] = useState<Record<string, number>>({});
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleSaveApiUrl = (e: React.FormEvent) => {
+  const checkBroker = async () => {
+    if (!isOnline) {
+      setBrokerStatus(null);
+      return;
+    }
+    setBrokerChecking(true);
+    try {
+      const s = await liveBrokerClient.getStatus();
+      setBrokerStatus(s);
+    } catch {
+      setBrokerStatus(null);
+    } finally {
+      setBrokerChecking(false);
+    }
+  };
+
+  useEffect(() => {
+    void checkBroker();
+    void indexedDbService.getStoreCounts().then(setStoreCounts).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preferences.apiBaseUrlOverride, isOnline]);
+
+  const handleSaveEndpoints = (e: React.FormEvent) => {
     e.preventDefault();
-    onUpdatePreferences({ apiBaseUrlOverride: apiUrlInput.trim(), workerBaseUrl: workerUrlInput.trim().replace(/\/+$/, '') });
-    window.setTimeout(() => onRefreshHealth(), 50);
+    onUpdatePreferences({
+      apiBaseUrlOverride: apiUrlInput.trim(),
+      workerBaseUrl: workerUrlInput.trim().replace(/\/+$/, ''),
+    });
+    window.setTimeout(() => {
+      onRefreshHealth();
+      void checkBroker();
+    }, 60);
   };
 
   const handleExportBackup = async () => {
@@ -61,12 +114,79 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       a.click();
       URL.revokeObjectURL(url);
       setBackupNotice(
-        `Exported backup (${payload.stores.watchlists.length} watchlists, ${
-          payload.stores.indexCards?.length ?? 0
-        } index cards, ${payload.stores.fiiDiiEntries?.length ?? 0} FII/DII logs).`
+        `Exported full JSON backup (${payload.stores.watchlists.length} watchlists, ${
+          payload.stores.tradeJournal.length
+        } journal trades, ${payload.stores.alerts.length} alerts, ${
+          payload.stores.backtestRuns?.length ?? 0
+        } backtest runs).`
       );
     } catch (err) {
       setBackupNotice(err instanceof Error ? err.message : 'Backup export failed.');
+    }
+  };
+
+  const handleExportJournalCsv = async () => {
+    try {
+      const entries = await indexedDbService.getTradeJournal();
+      if (entries.length === 0) {
+        setBackupNotice('Trade Journal is empty — close at least 1 paper trade to export CSV.');
+        return;
+      }
+      const headers = [
+        'EntryTime',
+        'ExitTime',
+        'Symbol',
+        'Direction',
+        'Product',
+        'Strategy',
+        'Timeframe',
+        'Qty',
+        'EntryPrice',
+        'ExitPrice',
+        'StopLoss',
+        'ExitReason',
+        'GrossPnL',
+        'Charges',
+        'NetPnL',
+        'RMultiple',
+      ];
+      const csvEscape = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const rows = entries.map((e) =>
+        [
+          e.entryTime,
+          e.exitTime,
+          e.symbol,
+          e.direction,
+          e.product,
+          e.strategy,
+          e.timeframe,
+          e.quantity,
+          e.entryPrice,
+          e.exitPrice,
+          e.stopLoss,
+          e.exitReason,
+          e.grossPnl,
+          e.chargesEstimate,
+          e.netPnl,
+          e.rMultiple,
+        ]
+          .map(csvEscape)
+          .join(',')
+      );
+      // UTF-8 BOM for clean Excel compatibility
+      const csvContent = `﻿${headers.join(',')}
+${rows.join('
+')}`;
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `imw-trade-journal-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setBackupNotice(`Exported ${entries.length} trade journal records to CSV.`);
+    } catch (err) {
+      setBackupNotice(err instanceof Error ? err.message : 'CSV export failed.');
     }
   };
 
@@ -77,6 +197,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       const text = await file.text();
       const parsed = JSON.parse(text) as StorageBackupPayload;
       const result = await indexedDbService.importBackup(parsed);
+      const counts = await indexedDbService.getStoreCounts();
+      setStoreCounts(counts);
       setBackupNotice(`Restored ${result.restoredRecords} records cleanly into IndexedDB.`);
     } catch (err) {
       setBackupNotice(err instanceof Error ? err.message : 'Backup import failed.');
@@ -85,83 +207,55 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     }
   };
 
-  const providerColumns: DataTableColumn<ProviderHealth>[] = [
-    {
-      key: 'name',
-      header: 'Provider',
-      render: (p) => <strong>{p.name}</strong>,
-    },
-    {
-      key: 'status',
-      header: 'Status',
-      render: (p) => (
-        <StatusBadge
-          label={p.status}
-          tone={p.status === 'CONNECTED' ? 'positive' : p.status === 'DEGRADED' ? 'warning' : 'neutral'}
-        />
-      ),
-    },
-    {
-      key: 'freshnessCapability',
-      header: 'Feed Type',
-      render: (p) => (
-        <StatusBadge label={p.freshnessCapability} tone={p.freshnessCapability === 'LIVE' ? 'info' : 'warning'} />
-      ),
-    },
-    {
-      key: 'lastSuccessfulUpdate',
-      header: 'Last Update (IST)',
-      render: (p) => <span className="mono">{formatIstTimestamp(p.lastSuccessfulUpdate)}</span>,
-    },
-    {
-      key: 'lastError',
-      header: 'Diagnostic / Notes',
-      render: (p) => <span style={{ color: 'var(--text-secondary)' }}>{p.lastError || p.notes}</span>,
-    },
+  const handleResetPaperAccount = async () => {
+    await indexedDbService.resetPaperAccountData();
+    const counts = await indexedDbService.getStoreCounts();
+    setStoreCounts(counts);
+    setBackupNotice('Paper trading positions, orders, and trade journal cleared.');
+  };
+
+  const tabs: Array<{ id: SettingsTab; label: string }> = [
+    { id: 'providers', label: 'Data Providers & Broker' },
+    { id: 'watchlists', label: 'Watchlists' },
+    { id: 'strategies_risk', label: 'Strategies & Risk' },
+    { id: 'charts_notifications', label: 'Charts, Theme & Notifications' },
+    { id: 'backup_version', label: 'Backup, Export & Version' },
+    { id: 'api_health', label: 'API Health Monitor' },
+    { id: 'diagnostics', label: 'System Diagnostics' },
   ];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button
-          type="button"
-          className={`btn btn-sm ${!showDiagnostics ? 'btn-primary' : ''}`}
-          onClick={() => setShowDiagnostics(false)}
-        >
-          Configuration &amp; Backup
-        </button>
-        <button
-          type="button"
-          className={`btn btn-sm ${showDiagnostics ? 'btn-primary' : ''}`}
-          onClick={() => setShowDiagnostics(true)}
-        >
-          <Activity size={13} />
-          System Diagnostics (Phase 0 Suite)
-        </button>
+      <div className="filter-pill-row" role="tablist" aria-label="Settings Categories">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === t.id}
+            className={`filter-pill ${activeTab === t.id ? 'active' : ''}`}
+            onClick={() => setActiveTab(t.id)}
+          >
+            {t.id === 'diagnostics' ? (
+              <Activity size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+            ) : null}
+            {t.label}
+          </button>
+        ))}
       </div>
 
-      {showDiagnostics ? (
-        <SystemDiagnosticsPage
-          sessionInfo={sessionInfo}
-          apiHealth={apiHealth}
-          checkingHealth={checkingHealth}
-          onRefreshHealth={onRefreshHealth}
-          theme={preferences.theme}
-          isOnline={isOnline}
-          pwa={pwa}
-          onNavigate={onNavigate}
-        />
-      ) : (
+      {/* TAB 1: DATA PROVIDERS & LIVE BROKER CONNECTION */}
+      {activeTab === 'providers' ? (
         <>
-          <div className="grid-auto-2">
-            <Card
-              title="Backend & Data Provider Configuration"
-              subtitle="API keys and broker tokens stay strictly on the Node.js backend — never in browser storage or GitHub."
-            >
-              <form onSubmit={handleSaveApiUrl} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <Card
+            title="Data Provider & Worker Endpoints"
+            subtitle="API keys and broker tokens remain strictly on your Node.js Backend or Cloudflare Worker — never stored in browser or GitHub."
+          >
+            <form onSubmit={handleSaveEndpoints} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="grid-auto-2">
                 <div>
                   <label htmlFor="api-url" style={{ display: 'block', fontWeight: 500, marginBottom: 4 }}>
-                    Backend API Base URL
+                    Node.js Backend API Base URL
                   </label>
                   <input
                     id="api-url"
@@ -172,13 +266,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     onChange={(e) => setApiUrlInput(e.target.value)}
                   />
                   <small style={{ color: 'var(--text-muted)' }}>
-                    Leave blank to use default build URL ({APP_CONFIG.defaultApiBaseUrl || 'not set'}).
+                    Default build URL: {APP_CONFIG.defaultApiBaseUrl || 'not set'}.
                   </small>
                 </div>
 
                 <div>
                   <label htmlFor="worker-url" style={{ display: 'block', fontWeight: 500, marginBottom: 4 }}>
-                    Cloudflare Worker URL (All-Stocks Option Chain)
+                    Cloudflare Worker URL (Option Chain, News RSS, Telegram)
                   </label>
                   <input
                     id="worker-url"
@@ -189,28 +283,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     onChange={(e) => setWorkerUrlInput(e.target.value)}
                   />
                   <small style={{ color: 'var(--text-muted)' }}>
-                    Deploy <code>worker/option-chain-worker.js</code> with <code>UPSTOX_ACCESS_TOKEN</code> secret for serverless all-stocks F&amp;O chains.
+                    Deploy <code>worker/option-chain-worker.js</code> with encrypted Worker Secrets.
                   </small>
                 </div>
+              </div>
 
-                <div>
-                  <label htmlFor="oc-source-select" style={{ display: 'block', fontWeight: 500, marginBottom: 4 }}>
-                    Option Chain Data Source
-                  </label>
-                  <select
-                    id="oc-source-select"
-                    className="select"
-                    value={preferences.optionChainSource}
-                    onChange={(e) =>
-                      onUpdatePreferences({ optionChainSource: e.target.value as OptionChainSourceMode })
-                    }
-                  >
-                    <option value="auto">Auto (Cloudflare Worker → Backend API)</option>
-                    <option value="worker">Cloudflare Worker Only</option>
-                    <option value="backend">Node.js Backend API Only</option>
-                  </select>
-                </div>
-
+              <div className="grid-auto-2">
                 <div>
                   <label htmlFor="provider-select" style={{ display: 'block', fontWeight: 500, marginBottom: 4 }}>
                     Preferred Market Data Provider
@@ -228,125 +306,277 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </select>
                 </div>
 
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <button type="submit" className="btn btn-primary">
-                    Save Endpoint
-                  </button>
-                  <button type="button" className="btn" onClick={onRefreshHealth} disabled={checkingHealth}>
-                    <RefreshCw size={14} />
-                    Test Connection
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn ${preferences.demoModeEnabled ? 'btn-primary' : ''}`}
-                    onClick={() => onUpdatePreferences({ demoModeEnabled: !preferences.demoModeEnabled })}
-                  >
-                    <FlaskConical size={14} />
-                    {preferences.demoModeEnabled ? 'DEMO Mode: ON' : 'DEMO Mode: OFF'}
-                  </button>
-                </div>
-              </form>
-            </Card>
-
-            <Card
-              title="Workstation Preferences & Local Backup"
-              subtitle="Preferences are stored in LocalStorage; index cards, FII/DII logs, watchlists and trades live in IndexedDB."
-            >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div>
-                  <label htmlFor="theme-select" style={{ display: 'block', fontWeight: 500, marginBottom: 4 }}>
-                    Interface Theme (Light Default)
+                  <label htmlFor="oc-source-select" style={{ display: 'block', fontWeight: 500, marginBottom: 4 }}>
+                    Option Chain Data Source Routing
                   </label>
                   <select
-                    id="theme-select"
+                    id="oc-source-select"
                     className="select"
-                    value={preferences.theme}
-                    onChange={(e) => onUpdatePreferences({ theme: e.target.value === 'dark' ? 'dark' : 'light' })}
+                    value={preferences.optionChainSource}
+                    onChange={(e) =>
+                      onUpdatePreferences({ optionChainSource: e.target.value as OptionChainSourceMode })
+                    }
                   >
-                    <option value="light">Light (Default Workstation)</option>
-                    <option value="dark">Dark</option>
+                    <option value="auto">Auto (Cloudflare Worker → Backend API)</option>
+                    <option value="worker">Cloudflare Worker Only</option>
+                    <option value="backend">Node.js Backend API Only</option>
                   </select>
                 </div>
-
-                <div>
-                  <label htmlFor="tf-select" style={{ display: 'block', fontWeight: 500, marginBottom: 4 }}>
-                    Default Chart Timeframe
-                  </label>
-                  <select
-                    id="tf-select"
-                    className="select"
-                    value={preferences.defaultTimeframe}
-                    onChange={(e) => onUpdatePreferences({ defaultTimeframe: e.target.value as Timeframe })}
-                  >
-                    {APP_CONFIG.supportedTimeframes.map((tf) => (
-                      <option key={tf} value={tf}>
-                        {tf}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
-                  <button type="button" className="btn btn-primary" onClick={() => void handleExportBackup()}>
-                    <Download size={14} />
-                    Export JSON Backup
-                  </button>
-                  <button type="button" className="btn" onClick={() => fileInputRef.current?.click()}>
-                    <Upload size={14} />
-                    Import Backup
-                  </button>
-                  <button type="button" className="btn" onClick={onResetPreferences}>
-                    <RotateCcw size={14} />
-                    Reset UI Prefs
-                  </button>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="application/json"
-                    style={{ display: 'none' }}
-                    onChange={(e) => void handleImportBackup(e)}
-                  />
-                </div>
-
-                {backupNotice ? (
-                  <div style={{ fontSize: 12, color: 'var(--status-info)' }}>{backupNotice}</div>
-                ) : null}
               </div>
-            </Card>
-          </div>
 
-          <Card
-            title="API & Data Provider Health Monitor"
-            subtitle="Never silently replaces failed live feeds with synthetic data."
-            headerRight={
-              <StatusBadge
-                label={`Backend: ${apiHealth.status}`}
-                tone={
-                  apiHealth.status === 'ONLINE'
-                    ? 'positive'
-                    : apiHealth.status === 'DEGRADED'
-                    ? 'warning'
-                    : 'negative'
-                }
-              />
-            }
-          >
-            <DataTable
-              columns={providerColumns}
-              rows={apiHealth.providers}
-              rowKey={(p) => p.id}
-              emptyTitle="Backend Not Reachable"
-              emptyDescription={
-                apiHealth.lastError ||
-                'Start the Node.js backend locally (`npm run dev:backend`) or configure its deployed HTTPS URL above.'
-              }
-            />
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="submit" className="btn btn-primary">
+                  Save Endpoints
+                </button>
+                <button type="button" className="btn" onClick={onRefreshHealth} disabled={checkingHealth}>
+                  <RefreshCw size={14} />
+                  Test Backend Health
+                </button>
+                <button
+                  type="button"
+                  className={`btn ${preferences.demoModeEnabled ? 'btn-primary' : ''}`}
+                  onClick={() => onUpdatePreferences({ demoModeEnabled: !preferences.demoModeEnabled })}
+                >
+                  <FlaskConical size={14} />
+                  {preferences.demoModeEnabled ? 'DEMO Mode: ON' : 'DEMO Mode: OFF'}
+                </button>
+              </div>
+            </form>
           </Card>
 
-          <Card title="Application & PWA Metadata">
+          <LiveBrokerPanel
+            brokerStatus={brokerStatus}
+            checking={brokerChecking}
+            onCheckStatus={checkBroker}
+          />
+        </>
+      ) : null}
+
+      {/* TAB 2: WATCHLIST MANAGEMENT */}
+      {activeTab === 'watchlists' ? <WatchlistManagerPanel /> : null}
+
+      {/* TAB 3: STRATEGY SETTINGS & TRADING RISK SETTINGS */}
+      {activeTab === 'strategies_risk' ? (
+        <>
+          <RiskManagementPanel
+            limits={preferences.riskLimits}
+            guard={preferences.riskGuardState}
+            onUpdateLimits={(next) => onUpdatePreferences({ riskLimits: next })}
+            onUpdateGuard={(next) => onUpdatePreferences({ riskGuardState: next })}
+            onResetPaperAccount={handleResetPaperAccount}
+          />
+          <StrategyLibraryPanel
+            config={preferences.signalEngineConfig}
+            onChangeConfig={(next) => onUpdatePreferences({ signalEngineConfig: next })}
+          />
+        </>
+      ) : null}
+
+      {/* TAB 4: CHART PREFERENCES, THEME & NOTIFICATION PREFERENCES */}
+      {activeTab === 'charts_notifications' ? (
+        <>
+          <Card
+            title="Theme & Chart Preferences"
+            subtitle="Light theme is default; preferences persist cleanly in LocalStorage."
+            headerRight={
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() =>
+                  onUpdatePreferences({ indicatorSettings: { ...DEFAULT_INDICATOR_SETTINGS } })
+                }
+              >
+                <RotateCcw size={13} />
+                Reset Chart Params
+              </button>
+            }
+          >
+            <div className="scanner-controls-grid">
+              <div className="control-field">
+                <label>Interface Theme</label>
+                <select
+                  className="select"
+                  value={preferences.theme}
+                  onChange={(e) => onUpdatePreferences({ theme: e.target.value === 'dark' ? 'dark' : 'light' })}
+                >
+                  <option value="light">Light (Default Workstation)</option>
+                  <option value="dark">Dark</option>
+                </select>
+              </div>
+
+              <div className="control-field">
+                <label>Default Chart Timeframe</label>
+                <select
+                  className="select"
+                  value={preferences.defaultTimeframe}
+                  onChange={(e) => onUpdatePreferences({ defaultTimeframe: e.target.value as Timeframe })}
+                >
+                  {APP_CONFIG.supportedTimeframes.map((tf) => (
+                    <option key={tf} value={tf}>
+                      {tf}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="control-field">
+                <label>RSI / ATR Periods</label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                  <input
+                    className="input mono"
+                    type="number"
+                    min={2}
+                    max={50}
+                    value={preferences.indicatorSettings.rsiPeriod}
+                    onChange={(e) =>
+                      onUpdatePreferences({
+                        indicatorSettings: {
+                          ...preferences.indicatorSettings,
+                          rsiPeriod: Number(e.target.value) || 14,
+                        },
+                      })
+                    }
+                  />
+                  <input
+                    className="input mono"
+                    type="number"
+                    min={2}
+                    max={50}
+                    value={preferences.indicatorSettings.atrPeriod}
+                    onChange={(e) =>
+                      onUpdatePreferences({
+                        indicatorSettings: {
+                          ...preferences.indicatorSettings,
+                          atrPeriod: Number(e.target.value) || 14,
+                        },
+                      })
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="control-field">
+                <label>Supertrend (ATR / Mult)</label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                  <input
+                    className="input mono"
+                    type="number"
+                    min={2}
+                    max={50}
+                    value={preferences.indicatorSettings.supertrendAtrPeriod}
+                    onChange={(e) =>
+                      onUpdatePreferences({
+                        indicatorSettings: {
+                          ...preferences.indicatorSettings,
+                          supertrendAtrPeriod: Number(e.target.value) || 10,
+                        },
+                      })
+                    }
+                  />
+                  <input
+                    className="input mono"
+                    type="number"
+                    step="0.1"
+                    min={0.5}
+                    max={10}
+                    value={preferences.indicatorSettings.supertrendMultiplier}
+                    onChange={(e) =>
+                      onUpdatePreferences({
+                        indicatorSettings: {
+                          ...preferences.indicatorSettings,
+                          supertrendMultiplier: Number(e.target.value) || 3,
+                        },
+                      })
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+          </Card>
+
+          <NotificationSettingsPanel
+            prefs={preferences.notificationPrefs}
+            apiBaseUrl={preferences.apiBaseUrlOverride}
+            workerBaseUrl={preferences.workerBaseUrl}
+            onChangePrefs={(next) => onUpdatePreferences({ notificationPrefs: next })}
+          />
+        </>
+      ) : null}
+
+      {/* TAB 5: DATA BACKUP, IMPORT/EXPORT & APPLICATION VERSION */}
+      {activeTab === 'backup_version' ? (
+        <div className="grid-auto-2">
+          <Card
+            title="Data Backup & Import / Export"
+            subtitle="All watchlists, custom scans, drawings, signals, paper positions, orders, trade journal, saved option spreads, backtests, and alerts live safely in IndexedDB."
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-primary" onClick={() => void handleExportBackup()}>
+                  <Download size={14} />
+                  Export Full JSON Backup
+                </button>
+                <button type="button" className="btn" onClick={() => fileInputRef.current?.click()}>
+                  <Upload size={14} />
+                  Import JSON Backup
+                </button>
+                <button type="button" className="btn" onClick={() => void handleExportJournalCsv()}>
+                  <FileSpreadsheet size={14} />
+                  Export Journal CSV
+                </button>
+                <button type="button" className="btn" onClick={onResetPreferences}>
+                  <RotateCcw size={14} />
+                  Reset UI Prefs
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="application/json"
+                  style={{ display: 'none' }}
+                  onChange={(e) => void handleImportBackup(e)}
+                />
+              </div>
+
+              {backupNotice ? (
+                <div className="disclaimer-strip" style={{ fontSize: 12 }}>
+                  <span>{backupNotice}</span>
+                </div>
+              ) : null}
+
+              <div>
+                <div className="kv-row">
+                  <span className="kv-label">Watchlists / Index Cards / Drawings</span>
+                  <span className="kv-value mono">
+                    {storeCounts.watchlists ?? 0} / {storeCounts.indexCards ?? 0} / {storeCounts.chartDrawings ?? 0}
+                  </span>
+                </div>
+                <div className="kv-row">
+                  <span className="kv-label">Paper Positions / Orders / Trade Journal</span>
+                  <span className="kv-value mono">
+                    {storeCounts.paperPositions ?? 0} / {storeCounts.paperOrders ?? 0} / {storeCounts.tradeJournal ?? 0}
+                  </span>
+                </div>
+                <div className="kv-row">
+                  <span className="kv-label">Alerts / Alert Logs / Saved Backtests</span>
+                  <span className="kv-value mono">
+                    {storeCounts.alerts ?? 0} / {storeCounts.alertHistory ?? 0} / {storeCounts.backtestRuns ?? 0}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </Card>
+
+          <Card title="Application Version & PWA Metadata">
             <div className="kv-row">
-              <span className="kv-label">Version</span>
-              <span className="kv-value mono">{APP_CONFIG.version}</span>
+              <span className="kv-label">Application Version</span>
+              <span className="kv-value mono">v{APP_CONFIG.version}</span>
+            </div>
+            <div className="kv-row">
+              <span className="kv-label">IndexedDB Schema</span>
+              <span className="kv-value mono">
+                {DB_NAME} (v{DB_SCHEMA_VERSION})
+              </span>
             </div>
             <div className="kv-row">
               <span className="kv-label">Timezone / Date Standard</span>
@@ -369,8 +599,32 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </span>
             </div>
           </Card>
-        </>
-      )}
+        </div>
+      ) : null}
+
+      {/* TAB 6: PHASE 8D API HEALTH MONITOR */}
+      {activeTab === 'api_health' ? (
+        <ApiHealthMonitorPanel
+          apiHealth={apiHealth}
+          workerBaseUrl={preferences.workerBaseUrl}
+          checking={checkingHealth}
+          onRefresh={onRefreshHealth}
+        />
+      ) : null}
+
+      {/* TAB 7: PHASE 0 SYSTEM DIAGNOSTICS SUITE */}
+      {activeTab === 'diagnostics' ? (
+        <SystemDiagnosticsPage
+          sessionInfo={sessionInfo}
+          apiHealth={apiHealth}
+          checkingHealth={checkingHealth}
+          onRefreshHealth={onRefreshHealth}
+          theme={preferences.theme}
+          isOnline={isOnline}
+          pwa={pwa}
+          onNavigate={onNavigate}
+        />
+      ) : null}
     </div>
   );
 };

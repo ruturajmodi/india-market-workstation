@@ -3,13 +3,14 @@ import { APP_CONFIG, DEFAULT_INDEX_CARDS } from '../../config/appConfig';
 import { ChartDrawingLine, FiiDiiDayEntry, IndexCardConfig, SavedCustomScan } from '../../types/market';
 import { StorageBackupPayload, WatchlistRecord } from '../../types/preferences';
 import { BacktestRunResult } from '../../types/backtesting';
+import { AlertRule, AlertTriggerLog } from '../../types/newsAlerts';
 import { SavedOptionStrategy } from '../../types/options';
 import { TradingSignal } from '../../types/signals';
 import { PaperOrder, PaperPosition, TradeJournalEntry } from '../../types/trading';
 import { localStorageService } from './localStorageService';
 
 export const DB_NAME = 'india_market_workstation_db';
-export const DB_SCHEMA_VERSION = 7;
+export const DB_SCHEMA_VERSION = 8;
 
 interface WorkstationDB extends DBSchema {
   watchlists: {
@@ -62,7 +63,11 @@ interface WorkstationDB extends DBSchema {
   };
   alerts: {
     key: string;
-    value: Record<string, unknown> & { id: string };
+    value: AlertRule;
+  };
+  alertHistory: {
+    key: string;
+    value: AlertTriggerLog;
   };
   marketCache: {
     key: string;
@@ -127,6 +132,9 @@ function getDb(): Promise<IDBPDatabase<WorkstationDB>> {
         }
         if (!db.objectStoreNames.contains('alerts')) {
           db.createObjectStore('alerts', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('alertHistory')) {
+          db.createObjectStore('alertHistory', { keyPath: 'id' });
         }
         if (!db.objectStoreNames.contains('marketCache')) {
           db.createObjectStore('marketCache', { keyPath: 'cacheKey' });
@@ -289,6 +297,64 @@ export const indexedDbService = {
     await db.clear('tradingSignals');
   },
 
+  // --- Phase 8 Alerts & Trigger History ---
+  async getAlertRules(): Promise<AlertRule[]> {
+    const db = await getDb();
+    const all = await db.getAll('alerts');
+    return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+
+  async saveAlertRule(rule: AlertRule): Promise<void> {
+    const db = await getDb();
+    await db.put('alerts', rule);
+  },
+
+  async saveAlertRulesBulk(rules: AlertRule[]): Promise<void> {
+    const db = await getDb();
+    const tx = db.transaction('alerts', 'readwrite');
+    for (const r of rules) {
+      await tx.store.put(r);
+    }
+    await tx.done;
+  },
+
+  async deleteAlertRule(id: string): Promise<void> {
+    const db = await getDb();
+    await db.delete('alerts', id);
+  },
+
+  async getAlertHistory(): Promise<AlertTriggerLog[]> {
+    const db = await getDb();
+    const all = await db.getAll('alertHistory');
+    return all.sort((a, b) => b.triggeredAt.localeCompare(a.triggeredAt));
+  },
+
+  async saveAlertHistoryBulk(logs: AlertTriggerLog[]): Promise<void> {
+    const db = await getDb();
+    const tx = db.transaction('alertHistory', 'readwrite');
+    for (const l of logs) {
+      await tx.store.put(l);
+    }
+    await tx.done;
+  },
+
+  async markAllAlertHistoryRead(): Promise<void> {
+    const db = await getDb();
+    const all = await db.getAll('alertHistory');
+    const tx = db.transaction('alertHistory', 'readwrite');
+    for (const item of all) {
+      if (!item.read) {
+        await tx.store.put({ ...item, read: true });
+      }
+    }
+    await tx.done;
+  },
+
+  async clearAlertHistory(): Promise<void> {
+    const db = await getDb();
+    await db.clear('alertHistory');
+  },
+
   // --- Phase 7 Saved Backtest Runs ---
   async getBacktestRuns(): Promise<BacktestRunResult[]> {
     const db = await getDb();
@@ -414,6 +480,7 @@ export const indexedDbService = {
       paperPositions: await db.count('paperPositions'),
       tradeJournal: await db.count('tradeJournal'),
       alerts: await db.count('alerts'),
+      alertHistory: await db.count('alertHistory'),
       marketCache: await db.count('marketCache'),
     };
   },
@@ -439,6 +506,7 @@ export const indexedDbService = {
         paperPositions: await db.getAll('paperPositions'),
         tradeJournal: await db.getAll('tradeJournal'),
         alerts: await db.getAll('alerts'),
+        alertHistory: await db.getAll('alertHistory'),
       },
     };
   },
@@ -469,6 +537,7 @@ export const indexedDbService = {
         'paperPositions',
         'tradeJournal',
         'alerts',
+        'alertHistory',
       ],
       'readwrite'
     );
@@ -571,8 +640,16 @@ export const indexedDbService = {
     }
     if (Array.isArray(payload.stores.alerts)) {
       for (const item of payload.stores.alerts) {
-        if (typeof item?.id === 'string') {
-          await tx.objectStore('alerts').put(item as Record<string, unknown> & { id: string });
+        if (item?.id) {
+          await tx.objectStore('alerts').put(item);
+          restoredRecords += 1;
+        }
+      }
+    }
+    if (Array.isArray(payload.stores.alertHistory)) {
+      for (const item of payload.stores.alertHistory) {
+        if (item?.id) {
+          await tx.objectStore('alertHistory').put(item);
           restoredRecords += 1;
         }
       }

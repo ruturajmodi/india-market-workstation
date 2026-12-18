@@ -30,6 +30,13 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   riskLimits: { ...DEFAULT_RISK_LIMITS },
   riskGuardState: { ...DEFAULT_RISK_GUARD_STATE },
   autoPaperRules: DEFAULT_AUTO_PAPER_RULES.map((r) => ({ ...r })),
+  notificationPrefs: {
+    inAppEnabled: true,
+    browserEnabled: false,
+    telegramEnabled: false,
+    webhookEnabled: false,
+    muteOutsideMarketHours: false,
+  },
   demoModeEnabled: false,
   tradingMode: APP_CONFIG.safety.defaultTradingMode,
   liveBrokerAuthorized: false,
@@ -76,6 +83,10 @@ export const localStorageService = {
           Array.isArray(parsed.autoPaperRules) && parsed.autoPaperRules.length === DEFAULT_AUTO_PAPER_RULES.length
             ? parsed.autoPaperRules
             : DEFAULT_AUTO_PAPER_RULES.map((r) => ({ ...r })),
+        notificationPrefs: {
+          ...DEFAULT_PREFERENCES.notificationPrefs,
+          ...(parsed.notificationPrefs || {}),
+        },
         // Strict safety invariant: LIVE mode cannot persist unless live broker is explicitly authorized
         tradingMode: parsed.liveBrokerAuthorized && parsed.tradingMode === 'LIVE' ? 'LIVE' : 'PAPER',
       };
@@ -104,6 +115,10 @@ export const localStorageService = {
       riskGuardState: {
         ...current.riskGuardState,
         ...(next.riskGuardState || {}),
+      },
+      notificationPrefs: {
+        ...current.notificationPrefs,
+        ...(next.notificationPrefs || {}),
       },
     };
     if (!merged.liveBrokerAuthorized) {

@@ -1,15 +1,12 @@
-# Workstation Architecture (Phases 0 – 7)
+# Workstation Architecture (Phases 0 – 8)
 
-## 1. Backtesting Engine (`frontend/src/utils/backtestEngine.ts`)
-- **Zero Look-Ahead / Non-Repainting Protocol:**
-  1. Indicators (IST VWAP, EMA 8/13/20, RSI 14, ATR 14, Supertrend 10/3, trailing 20-bar volume average, causal IST Opening Range) are evaluated strictly using bars `0..i`.
-  2. Valid triggers on bar `i` close execute entry on bar `i + 1` open plus adverse slippage rounded to NSE `₹0.05` tick size.
-  3. Simultaneous SL/TP intrabar touches default strictly to **Conservative SL-First** (`CONSERVATIVE_SL_FIRST`), never assuming a favourable intrabar sequence when tick data is unavailable.
-- Calculates Total/Winning/Losing Trades, Win Rate, Net P&L, Profit Factor, Avg R:R, Max Drawdown (₹ & %), Avg Profit/Loss, Expectancy (₹ & R), MFE/MAE, and Setup × Outcome matrices.
+## 1. News & Events Architecture (Zero-Fabrication Policy)
+- **Backend (`backend/src/services/newsService.ts`) & Cloudflare Worker (`worker/option-chain-worker.js`):** Aggregate real XML RSS feeds from official Indian financial sources (`rbi.org.in`, `livemint.com`, `economictimes.indiatimes.com`), classify across 7 categories, tag matching NSE symbols/sectors, cache for 3–5 minutes, and link directly to original articles.
+- **Strict Honesty:** When offline or unconfigured, no synthetic headlines are ever generated; official exchange links are offered instead.
 
-## 2. Analytics & P&L Calendar Engine (`frontend/src/utils/analyticsEngine.ts`)
-- Consumes normalized `AnalyticsTradeRecord[]` from either IndexedDB `tradeJournal` or saved `backtestRuns`.
-- Aggregates Daily, Weekly (ISO week), and Monthly P&L, Equity Curve, Strategy/Symbol/Long-Short/IST Time-of-Day breakdowns, R-multiple distribution, and Monthly P&L Calendars integrated with verified 2026 official NSE Holidays (`frontend/src/config/marketHours.ts`).
+## 2. Alert Engine & Modular Notification Channels
+- **Pure Evaluator (`frontend/src/utils/alertEngine.ts`):** Evaluates all 9 alert rule types (`PRICE`, `PERCENT_MOVE`, `VOLUME`, `VWAP_BREAKOUT`, `ORB`, `EMA_CROSSOVER`, `SUPPORT_RESISTANCE`, `STRATEGY_SIGNAL`, `POSITION_SL_TP`) with per-rule cooldown suppression.
+- **Modular Dispatcher (`frontend/src/services/notificationService.ts` + `backend/src/services/notificationService.ts`):** Routes alerts to In-App Toasts, Browser `Notification` API, server/worker-side Telegram Bot (`TELEGRAM_BOT_TOKEN` & `TELEGRAM_CHAT_ID` strictly in `.env` / Worker Secrets), and Custom Webhook (`CUSTOM_WEBHOOK_URL`).
 
-## 3. Persistence Schema (`india_market_workstation_db`, v7)
-- Non-destructive v6 -> v7 migration adds `backtestRuns` store (included in full JSON Backup Export/Import).
+## 3. Persistence Schema (`india_market_workstation_db`, v8)
+- Non-destructive v7 -> v8 migration upgrades `alerts` to typed `AlertRule` records and adds `alertHistory` (`AlertTriggerLog`), fully backed up via JSON Export/Import alongside Trade Journal CSV export.

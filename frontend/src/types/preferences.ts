@@ -10,6 +10,7 @@ import {
   TopMoverPanelConfig,
 } from './market';
 import { BacktestRunResult } from './backtesting';
+import { AlertRule, AlertTriggerLog, NotificationPreferences } from './newsAlerts';
 import { OptionChainSourceMode, SavedOptionStrategy } from './options';
 import { SignalEngineConfig, TradingSignal } from './signals';
 import {
@@ -42,6 +43,7 @@ export interface UserPreferences {
   riskLimits: RiskLimitsConfig;
   riskGuardState: RiskGuardState;
   autoPaperRules: AutoPaperStrategyRule[];
+  notificationPrefs: NotificationPreferences;
   demoModeEnabled: boolean;
   tradingMode: TradingMode;
   liveBrokerAuthorized: boolean;
@@ -72,6 +74,7 @@ export interface StorageBackupPayload {
     paperTrades: Record<string, unknown>[];
     paperPositions: PaperPosition[];
     tradeJournal: TradeJournalEntry[];
-    alerts: Record<string, unknown>[];
+    alerts: AlertRule[];
+    alertHistory?: AlertTriggerLog[];
   };
 }

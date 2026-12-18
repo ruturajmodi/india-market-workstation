@@ -16,6 +16,8 @@ import {
 import { NSE_SECTOR_MAP, NSE_STOCKS, NSE_STOCK_MAP } from '../config/nseUniverse';
 import { formatIstTimestamp } from '../config/marketHours';
 import { marketDataManager } from '../services/marketData';
+import { newsService } from '../services/newsService';
+import { NewsArticle } from '../types/newsAlerts';
 import { indexedDbService } from '../services/storage';
 import {
   CandlesResponse,
@@ -89,6 +91,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
   const [wlModalOpen, setWlModalOpen] = useState(false);
   const [newWlName, setNewWlName] = useState('');
   const [wlFeedback, setWlFeedback] = useState<string | null>(null);
+  const [symbolNews, setSymbolNews] = useState<NewsArticle[]>([]);
 
   const stockMeta = NSE_STOCK_MAP[symbol];
   const sectorMeta = stockMeta ? NSE_SECTOR_MAP[stockMeta.sectorId] : null;
@@ -157,6 +160,30 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
   useEffect(() => {
     void loadSymbolData(false);
   }, [loadSymbolData, preferences.activeProvider, preferences.apiBaseUrlOverride]);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const feed = await newsService.fetchVerifiedNews({
+        apiBaseUrl: preferences.apiBaseUrlOverride,
+        workerBaseUrl: preferences.workerBaseUrl,
+      });
+      if (!active) return;
+      const symUpper = symbol.toUpperCase();
+      const matched = feed.articles
+        .filter(
+          (a) =>
+            a.relevantSymbols.includes(symUpper) ||
+            a.headline.toUpperCase().includes(symUpper) ||
+            (stockMeta && stockMeta.name.length >= 5 && a.headline.toUpperCase().includes(stockMeta.name.toUpperCase()))
+        )
+        .slice(0, 5);
+      setSymbolNews(matched);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [symbol, stockMeta, preferences.apiBaseUrlOverride, preferences.workerBaseUrl]);
 
   const candles = candlesData?.candles || [];
   const techSnapshot = useMemo(() => computeTechnicalSnapshot(candles), [candles]);
@@ -902,16 +929,42 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
 
         <Card
           title="News & Corporate Events"
-          subtitle="Verified headlines and corporate results connect in Phase 8 — never fabricated."
-          headerRight={<StatusBadge label="Phase 8 Feed" tone="neutral" />}
+          subtitle="Verified official RSS headlines matching this stock — never fabricated."
+          headerRight={
+            <StatusBadge
+              label={symbolNews.length > 0 ? `${symbolNews.length} Verified` : 'RSS Feed'}
+              tone={symbolNews.length > 0 ? 'positive' : 'neutral'}
+            />
+          }
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, color: 'var(--text-secondary)', fontSize: 12.5 }}>
-              <Newspaper size={16} style={{ flexShrink: 0, marginTop: 2, color: 'var(--text-muted)' }} />
-              <span>
-                No live news feed is attached yet for <strong>{symbol}</strong>. Official RSS/exchange headlines and corporate event calendars connect in <strong>Phase 8 (News &amp; Events)</strong>.
-              </span>
-            </div>
+            {symbolNews.length > 0 ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {symbolNews.map((art) => (
+                  <div key={art.id} className="commentary-item">
+                    <a
+                      href={art.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="news-headline-link"
+                      style={{ fontSize: 12.5 }}
+                    >
+                      {art.headline} <ExternalLink size={11} style={{ marginLeft: 4 }} />
+                    </a>
+                    <div className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 3 }}>
+                      {art.source} · {formatIstTimestamp(art.publishedAt)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, color: 'var(--text-secondary)', fontSize: 12.5 }}>
+                <Newspaper size={16} style={{ flexShrink: 0, marginTop: 2, color: 'var(--text-muted)' }} />
+                <span>
+                  No recent verified RSS headlines specifically mention <strong>{symbol}</strong> (or backend/Worker RSS is offline). Check official exchange filings below or open News &amp; Events.
+                </span>
+              </div>
+            )}
 
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
               <a

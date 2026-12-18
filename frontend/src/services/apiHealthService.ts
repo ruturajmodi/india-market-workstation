@@ -13,6 +13,9 @@ class ApiHealthService {
     lastSuccessfulUpdate: null,
     lastError: null,
     defaultProvider: null,
+    totalChecks: 0,
+    failedChecks: 0,
+    cacheStats: null,
     providers: [],
   };
 
@@ -35,6 +38,7 @@ class ApiHealthService {
   public async checkHealth(): Promise<ApiHealthSnapshot> {
     const baseUrl = this.snapshot.apiBaseUrl;
     const nowIso = new Date().toISOString();
+    const totalChecks = (this.snapshot.totalChecks || 0) + 1;
 
     if (!baseUrl) {
       this.snapshot = {
@@ -43,6 +47,8 @@ class ApiHealthService {
         status: 'UNCONFIGURED',
         latencyMs: null,
         lastCheckedAt: nowIso,
+        totalChecks,
+        failedChecks: (this.snapshot.failedChecks || 0) + 1,
         lastError: 'Backend API URL is empty. Configure VITE_API_BASE_URL or Settings.',
         providers: [],
       };
@@ -57,7 +63,9 @@ class ApiHealthService {
         status: 'OFFLINE',
         latencyMs: null,
         lastCheckedAt: nowIso,
-        lastError: 'Browser is offline. Market API polling paused.',
+        totalChecks,
+        failedChecks: (this.snapshot.failedChecks || 0) + 1,
+        lastError: 'Browser is offline. Market API polling paused; stale data is never presented as live.',
       };
       this.notify();
       return this.snapshot;
@@ -81,6 +89,7 @@ class ApiHealthService {
       const data = (await response.json()) as {
         ok: boolean;
         defaultProvider?: string;
+        cache?: { keys: number; hits: number; misses: number; ttlSeconds: number };
         providers?: ProviderHealth[];
       };
 
@@ -94,6 +103,9 @@ class ApiHealthService {
         latencyMs,
         lastCheckedAt: nowIso,
         lastSuccessfulUpdate: nowIso,
+        totalChecks,
+        failedChecks: this.snapshot.failedChecks || 0,
+        cacheStats: data.cache || null,
         lastError: anyConfigured
           ? null
           : 'Backend connected, but no market data provider credentials are configured yet.',
@@ -114,6 +126,8 @@ class ApiHealthService {
         status: 'OFFLINE',
         latencyMs: null,
         lastCheckedAt: nowIso,
+        totalChecks,
+        failedChecks: (this.snapshot.failedChecks || 0) + 1,
         lastError: message,
       };
     } finally {
