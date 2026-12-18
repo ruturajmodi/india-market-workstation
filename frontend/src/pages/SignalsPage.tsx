@@ -41,6 +41,7 @@ interface SignalsPageProps {
   apiHealth: ApiHealthSnapshot;
   isOnline: boolean;
   onOpenSignalChart: (signal: TradingSignal) => void;
+  onPaperTradeSignal: (signal: TradingSignal) => void;
   onNavigate: (route: NavRouteId) => void;
 }
 
@@ -51,6 +52,7 @@ export const SignalsPage: React.FC<SignalsPageProps> = ({
   apiHealth,
   isOnline,
   onOpenSignalChart,
+  onPaperTradeSignal,
   onNavigate,
 }) => {
   const [activeTab, setActiveTab] = useState<SignalsFeedTab>('latest');
@@ -382,6 +384,7 @@ export const SignalsPage: React.FC<SignalsPageProps> = ({
                   signal={sig}
                   isTracked={trackedTabs.has(activeTab) || activeTab === 'active'}
                   onOpenChart={onOpenSignalChart}
+                  onPaperTrade={onPaperTradeSignal}
                   onInspectAudit={setAuditSignal}
                   onTransition={(s, next, note) => void transitionSignal(s, next, note)}
                   onDelete={(id) => void deleteTrackedSignal(id)}

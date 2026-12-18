@@ -30,6 +30,7 @@ import {
 import { NavRouteId } from '../types/navigation';
 import { UserPreferences, WatchlistRecord } from '../types/preferences';
 import { TradingSignal } from '../types/signals';
+import { OrderPrefillPayload } from '../types/trading';
 import { buildDemoBatchQuotes, buildDemoCandles } from '../utils/demoMarketData';
 import { formatCrores, formatIndianVolume } from '../utils/heatmapAnalytics';
 import { generateChartSignalMarkers } from '../utils/scannerEngine';
@@ -55,6 +56,7 @@ interface StockAnalysisPageProps {
   preferences: UserPreferences;
   onUpdatePreferences: (patch: Partial<UserPreferences>) => void;
   isOnline: boolean;
+  onPaperTrade: (prefill: OrderPrefillPayload) => void;
   onNavigate: (route: NavRouteId) => void;
 }
 
@@ -67,6 +69,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
   preferences,
   onUpdatePreferences,
   isOnline,
+  onPaperTrade,
   onNavigate,
 }) => {
   const [quote, setQuote] = useState<NormalizedQuote | null>(null);
@@ -359,6 +362,28 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            onClick={() =>
+              onPaperTrade({
+                symbol,
+                side: activeFocusedSignal?.direction === 'BEARISH' || activePlaybook.direction === 'BEARISH' ? 'SELL' : 'BUY',
+                marketPrice: quote?.lastPrice,
+                stopLoss: activeFocusedSignal?.stopLoss ?? activePlaybook.stopLoss ?? undefined,
+                target1: activeFocusedSignal?.target1 ?? activePlaybook.target1 ?? undefined,
+                target2: activeFocusedSignal?.target2 ?? activePlaybook.target2 ?? undefined,
+                target3: activeFocusedSignal?.target3 ?? activePlaybook.target3 ?? undefined,
+                strategyName: activeFocusedSignal?.strategyName ?? activePlaybook.strategy,
+                strategyId: activeFocusedSignal?.strategyId,
+                signalId: activeFocusedSignal?.id,
+                timeframe: preferences.defaultTimeframe,
+              })
+            }
+          >
+            Paper Trade
+          </button>
+
           <button
             type="button"
             className={`btn btn-sm ${isInAnyWatchlist ? 'btn-primary' : ''}`}

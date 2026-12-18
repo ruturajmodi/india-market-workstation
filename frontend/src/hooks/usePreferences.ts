@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { localStorageService } from '../services/storage';
 import { apiHealthService } from '../services/apiHealthService';
 import { marketDataManager } from '../services/marketData';
+import { liveBrokerClient } from '../services/broker/liveBrokerClient';
 import { UserPreferences } from '../types/preferences';
 
 export function usePreferences() {
@@ -19,6 +20,7 @@ export function usePreferences() {
       activeProvider: preferences.activeProvider,
     });
     apiHealthService.setApiBaseUrl(preferences.apiBaseUrlOverride);
+    liveBrokerClient.setBaseUrl(preferences.apiBaseUrlOverride);
   }, [preferences.apiBaseUrlOverride, preferences.activeProvider]);
 
   const updatePreferences = useCallback((patch: Partial<UserPreferences>) => {

@@ -9,11 +9,12 @@ healthRouter.get('/', (_req: Request, res: Response) => {
   res.json({
     ok: true,
     service: 'india-market-workstation-backend',
-    version: '0.5.0',
-    phase: 4,
+    version: '0.6.0',
+    phase: 5,
     environment: serverConfig.nodeEnv,
     serverTimeUtc: new Date().toISOString(),
     defaultProvider: serverConfig.defaultProvider,
+    liveTradingEnabled: serverConfig.enableLiveTrading,
     cache: cacheService.stats(),
     providers: providerRegistry.listHealth(),
   });

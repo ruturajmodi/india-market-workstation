@@ -17,6 +17,7 @@ export interface ServerConfig {
     accessToken: string;
   };
   enableYahooFallback: boolean;
+  enableLiveTrading: boolean;
 }
 
 const rawOrigins = process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173';
@@ -36,4 +37,6 @@ export const serverConfig: ServerConfig = {
     accessToken: process.env.UPSTOX_ACCESS_TOKEN || '',
   },
   enableYahooFallback: process.env.ENABLE_YAHOO_FALLBACK === 'true',
+  // Safety invariant: always false unless explicitly opted in on the server
+  enableLiveTrading: process.env.ENABLE_LIVE_TRADING === 'true',
 };

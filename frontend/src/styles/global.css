@@ -1825,3 +1825,152 @@ textarea {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* =========================================================
+   PHASE 5 — POSITIONS, PAPER TRADING & KILL SWITCH
+   ========================================================= */
+.trading-mode-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.trading-mode-banner.paper {
+  border-left: 4px solid var(--status-info);
+}
+
+.trading-mode-banner.live {
+  border-left: 4px solid var(--market-down);
+  background: var(--market-down-bg);
+}
+
+.mode-pill-switch {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-strong);
+  gap: 3px;
+}
+
+.mode-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+
+.mode-pill-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.mode-pill-btn.active-paper {
+  background: var(--status-info);
+  color: #ffffff;
+}
+
+.mode-pill-btn.active-live {
+  background: var(--market-down);
+  color: #ffffff;
+}
+
+.btn-danger {
+  background: var(--market-down);
+  border-color: var(--market-down);
+  color: #ffffff;
+}
+
+.btn-danger:hover:not(:disabled) {
+  filter: brightness(0.92);
+  background: var(--market-down);
+}
+
+.btn-buy-active {
+  background: var(--market-up);
+  border-color: var(--market-up);
+  color: #ffffff;
+}
+
+.btn-buy-active:hover:not(:disabled) {
+  filter: brightness(0.94);
+  background: var(--market-up);
+}
+
+.btn-sell-active {
+  background: var(--market-down);
+  border-color: var(--market-down);
+  color: #ffffff;
+}
+
+.btn-sell-active:hover:not(:disabled) {
+  filter: brightness(0.94);
+  background: var(--market-down);
+}
+
+.kill-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--market-down-bg);
+  border: 1.5px solid var(--market-down);
+  color: var(--market-down);
+  font-size: 13px;
+}
+
+.auto-strategy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auto-strategy-card {
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auto-strategy-card.enabled {
+  border-color: var(--accent-primary);
+  background: var(--bg-surface);
+}
+
+.auto-rule-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 1100px) {
+  .auto-rule-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .auto-rule-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

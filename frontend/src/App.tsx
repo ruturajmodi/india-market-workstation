@@ -10,17 +10,21 @@ import { DashboardPage } from './pages/DashboardPage';
 import { HeatmapPage } from './pages/HeatmapPage';
 import { MarketsPage } from './pages/MarketsPage';
 import { PhaseShellPage } from './pages/PhaseShellPage';
+import { PositionsPage } from './pages/PositionsPage';
 import { ScannerPage } from './pages/ScannerPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SignalsPage } from './pages/SignalsPage';
 import { StockAnalysisPage } from './pages/StockAnalysisPage';
+import { Timeframe } from './types/market';
 import { NavRouteId } from './types/navigation';
 import { TradingSignal } from './types/signals';
+import { OrderPrefillPayload } from './types/trading';
 
 export const App: React.FC = () => {
   const [activeRoute, setActiveRoute] = useState<NavRouteId>('dashboard');
   const [analysisReturnRoute, setAnalysisReturnRoute] = useState<'scanner' | 'heatmap' | 'dashboard' | 'signals'>('heatmap');
   const [focusedSignal, setFocusedSignal] = useState<TradingSignal | null>(null);
+  const [pendingOrderPrefill, setPendingOrderPrefill] = useState<OrderPrefillPayload | null>(null);
   const { preferences, updatePreferences, resetPreferences } = usePreferences();
   const sessionInfo = useMarketSession();
   const isOnline = useNetworkStatus();
@@ -30,9 +34,12 @@ export const App: React.FC = () => {
   const currentNav = NAVIGATION_ITEMS.find((item) => item.id === activeRoute) || NAVIGATION_ITEMS[0];
 
   const handleOpenStockAnalysis = useCallback(
-    (symbol: string, source: 'scanner' | 'heatmap' | 'dashboard' = 'heatmap') => {
+    (symbol: string, source: 'scanner' | 'heatmap' | 'dashboard' = 'heatmap', tf?: Timeframe) => {
       setFocusedSignal(null);
-      updatePreferences({ selectedAnalysisSymbol: symbol });
+      updatePreferences({
+        selectedAnalysisSymbol: symbol,
+        ...(tf ? { defaultTimeframe: tf } : {}),
+      });
       setAnalysisReturnRoute(source);
       setActiveRoute('analysis');
     },
@@ -50,6 +57,30 @@ export const App: React.FC = () => {
       setActiveRoute('analysis');
     },
     [updatePreferences]
+  );
+
+  const handlePaperTradePrefill = useCallback((prefill: OrderPrefillPayload) => {
+    setPendingOrderPrefill(prefill);
+    setActiveRoute('positions');
+  }, []);
+
+  const handlePaperTradeSignal = useCallback(
+    (signal: TradingSignal) => {
+      handlePaperTradePrefill({
+        symbol: signal.symbol,
+        side: signal.direction === 'BULLISH' ? 'BUY' : 'SELL',
+        marketPrice: signal.entryPrice,
+        stopLoss: signal.stopLoss,
+        target1: signal.target1,
+        target2: signal.target2,
+        target3: signal.target3,
+        strategyName: signal.strategyName,
+        strategyId: signal.strategyId,
+        signalId: signal.id,
+        timeframe: signal.signalTimeframe,
+      });
+    },
+    [handlePaperTradePrefill]
   );
 
   const renderPage = () => {
@@ -114,7 +145,22 @@ export const App: React.FC = () => {
           apiHealth={health}
           isOnline={isOnline}
           onOpenSignalChart={handleOpenSignalChart}
+          onPaperTradeSignal={handlePaperTradeSignal}
           onNavigate={setActiveRoute}
+        />
+      );
+    }
+
+    if (activeRoute === 'positions') {
+      return (
+        <PositionsPage
+          preferences={preferences}
+          onUpdatePreferences={updatePreferences}
+          sessionInfo={sessionInfo}
+          isOnline={isOnline}
+          pendingOrderPrefill={pendingOrderPrefill}
+          onClearOrderPrefill={() => setPendingOrderPrefill(null)}
+          onOpenStockChart={(sym, tf) => handleOpenStockAnalysis(sym, 'dashboard', tf)}
         />
       );
     }
@@ -130,6 +176,7 @@ export const App: React.FC = () => {
           preferences={preferences}
           onUpdatePreferences={updatePreferences}
           isOnline={isOnline}
+          onPaperTrade={handlePaperTradePrefill}
           onNavigate={setActiveRoute}
         />
       );

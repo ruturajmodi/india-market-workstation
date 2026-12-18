@@ -1,5 +1,10 @@
 import { APP_CONFIG, DEFAULT_INDICATOR_SETTINGS, DEFAULT_TOP_MOVER_PANELS } from '../../config/appConfig';
 import { DEFAULT_SIGNAL_ENGINE_CONFIG } from '../../config/strategyLibrary';
+import {
+  DEFAULT_AUTO_PAPER_RULES,
+  DEFAULT_RISK_GUARD_STATE,
+  DEFAULT_RISK_LIMITS,
+} from '../../config/tradingConfig';
 import { UserPreferences } from '../../types/preferences';
 
 const PREFS_KEY = 'imw_user_preferences_v1';
@@ -20,6 +25,9 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
     ...DEFAULT_SIGNAL_ENGINE_CONFIG,
     enabledStrategies: [...DEFAULT_SIGNAL_ENGINE_CONFIG.enabledStrategies],
   },
+  riskLimits: { ...DEFAULT_RISK_LIMITS },
+  riskGuardState: { ...DEFAULT_RISK_GUARD_STATE },
+  autoPaperRules: DEFAULT_AUTO_PAPER_RULES.map((r) => ({ ...r })),
   demoModeEnabled: false,
   tradingMode: APP_CONFIG.safety.defaultTradingMode,
   liveBrokerAuthorized: false,
@@ -54,6 +62,19 @@ export const localStorageService = {
               ? parsed.signalEngineConfig.enabledStrategies
               : [...DEFAULT_SIGNAL_ENGINE_CONFIG.enabledStrategies],
         },
+        riskLimits: {
+          ...DEFAULT_RISK_LIMITS,
+          ...(parsed.riskLimits || {}),
+        },
+        riskGuardState: {
+          ...DEFAULT_RISK_GUARD_STATE,
+          ...(parsed.riskGuardState || {}),
+        },
+        autoPaperRules:
+          Array.isArray(parsed.autoPaperRules) && parsed.autoPaperRules.length === DEFAULT_AUTO_PAPER_RULES.length
+            ? parsed.autoPaperRules
+            : DEFAULT_AUTO_PAPER_RULES.map((r) => ({ ...r })),
+        // Strict safety invariant: LIVE mode cannot persist unless live broker is explicitly authorized
         tradingMode: parsed.liveBrokerAuthorized && parsed.tradingMode === 'LIVE' ? 'LIVE' : 'PAPER',
       };
     } catch {
@@ -73,6 +94,14 @@ export const localStorageService = {
       signalEngineConfig: {
         ...current.signalEngineConfig,
         ...(next.signalEngineConfig || {}),
+      },
+      riskLimits: {
+        ...current.riskLimits,
+        ...(next.riskLimits || {}),
+      },
+      riskGuardState: {
+        ...current.riskGuardState,
+        ...(next.riskGuardState || {}),
       },
     };
     if (!merged.liveBrokerAuthorized) {

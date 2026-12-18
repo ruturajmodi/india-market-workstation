@@ -1,12 +1,19 @@
-# Workstation Architecture (Phases 0 – 4)
+# Workstation Architecture (Phases 0 – 5)
 
-## 1. Pure Quantitative Engines (`frontend/src/utils/`)
-- `indicators.ts`: VWAP (IST), EMA (8/13/20/50/200), Wilder RSI, MACD, Wilder ATR, Supertrend, Bollinger Bands.
-- `scannerEngine.ts`: 19 predefined technical scanner filters, candlestick patterns, IST Opening Range (ORH/ORL), custom conditions, and non-repainting chart markers.
-- `signalEngine.ts`: Independently testable Phase 4 rule-based engine implementing all 11 strategies, higher-timeframe candle resampling, market structure detection, 10-pillar confirmation scoring (0–100), 10-gate rejection checklist, ATR+structure ₹0.05-tick SL/T1–T3 calculator, and signal lifecycle reconciliation (`CONFIRMED`, `PROVISIONAL`, `TRIGGERED`, `INVALIDATED`, `COMPLETED`, `REJECTED`).
-- `stockAnalysisEngine.ts`: Classic Floor Pivots, 60-bar Swing S/R, and Scalping/Intraday/Swing playbooks.
-- `treemapLayout.ts` & `heatmapAnalytics.ts`: Squarified Treemap geometry and Top Movers ranking.
+## 1. Backend Live Broker Architecture (`backend/src/routes/brokerRoutes.ts`)
+- `GET /api/broker/status` — Checks server-side Upstox token validity and `ENABLE_LIVE_TRADING` flag (strictly `false` by default).
+- `POST /api/broker/validate-order` — Dry-run pre-order validation (instrument key mapping, tick size, quantity, user confirmation flag, duplicate idempotency check).
+- `POST /api/broker/orders` — Transmits live order only when `ENABLE_LIVE_TRADING=true`, token valid, `confirmedByUser=true`, and duplicate checks pass.
+- `GET /api/broker/orders` & `GET /api/broker/positions` & `POST /api/broker/reconcile` — Broker order book and position reconciliation.
+- `POST /api/broker/emergency-cancel` — Cancels all open live broker orders in an emergency.
 
-## 2. Persistence Schema (`india_market_workstation_db`, v4)
-- Additive non-destructive v3 -> v4 migration preserves all existing user data and adds:
-  - `tradingSignals`: Persisted tracked signals across `CONFIRMED`, `TRIGGERED`, `INVALIDATED`, and `COMPLETED` lifecycle states, fully backed up via JSON Export/Import.
+## 2. Paper Trading & Risk Engine (`frontend/src/utils/paperTradingEngine.ts`)
+- Pure, deterministic, independently testable module handling:
+  - Adverse market slippage rounded to NSE ₹0.05 tick size.
+  - Realistic Indian NSE Intraday (MIS) and Delivery (CNC) statutory charges breakdown.
+  - 13-point pre-order risk validation (kill switch, daily lock, daily loss/profit limits, max trades, max open positions, max qty, SL/target orientation, risk-per-trade cap, margin sufficiency, duplicate position/order guard).
+  - Automatic price reconciliation for pending Limit/SL/SL-M fills and open position SL / Trailing SL / T1 / T2 / T3 exits.
+  - Automated Paper Trading strategy selector strictly enforcing per-strategy rules and global risk limits.
+
+## 3. Persistence Schema (`india_market_workstation_db`, v5)
+- Non-destructive v4 -> v5 migration adds `paperOrders` alongside typed `paperPositions` and `tradeJournal`, all included in JSON Backup Export/Import.

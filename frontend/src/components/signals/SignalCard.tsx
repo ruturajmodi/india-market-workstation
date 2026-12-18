@@ -16,6 +16,7 @@ interface SignalCardProps {
   signal: TradingSignal;
   isTracked: boolean;
   onOpenChart: (signal: TradingSignal) => void;
+  onPaperTrade?: (signal: TradingSignal) => void;
   onInspectAudit: (signal: TradingSignal) => void;
   onTransition?: (
     signal: TradingSignal,
@@ -49,6 +50,7 @@ export const SignalCard: React.FC<SignalCardProps> = ({
   signal,
   isTracked,
   onOpenChart,
+  onPaperTrade,
   onInspectAudit,
   onTransition,
   onDelete,
@@ -251,6 +253,17 @@ export const SignalCard: React.FC<SignalCardProps> = ({
               aria-label={`Delete signal ${signal.symbol}`}
             >
               <Trash2 size={13} />
+            </button>
+          ) : null}
+
+          {onPaperTrade && (signal.status === 'CONFIRMED' || signal.status === 'TRIGGERED') ? (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => onPaperTrade(signal)}
+              title="Open pre-filled Paper Trading Order Ticket (requires explicit confirmation)"
+            >
+              Paper Trade
             </button>
           ) : null}
 

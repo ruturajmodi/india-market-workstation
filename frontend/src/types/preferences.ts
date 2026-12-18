@@ -10,6 +10,14 @@ import {
   TopMoverPanelConfig,
 } from './market';
 import { SignalEngineConfig, TradingSignal } from './signals';
+import {
+  AutoPaperStrategyRule,
+  PaperOrder,
+  PaperPosition,
+  RiskGuardState,
+  RiskLimitsConfig,
+  TradeJournalEntry,
+} from './trading';
 
 export type ThemeMode = 'light' | 'dark';
 export type TradingMode = 'PAPER' | 'LIVE';
@@ -27,6 +35,9 @@ export interface UserPreferences {
   heatmapViewMode: HeatmapViewMode;
   topMoverPanels: TopMoverPanelConfig[];
   signalEngineConfig: SignalEngineConfig;
+  riskLimits: RiskLimitsConfig;
+  riskGuardState: RiskGuardState;
+  autoPaperRules: AutoPaperStrategyRule[];
   demoModeEnabled: boolean;
   tradingMode: TradingMode;
   liveBrokerAuthorized: boolean;
@@ -51,9 +62,10 @@ export interface StorageBackupPayload {
     chartDrawings?: ChartDrawingLine[];
     customScans?: SavedCustomScan[];
     tradingSignals?: TradingSignal[];
+    paperOrders?: PaperOrder[];
     paperTrades: Record<string, unknown>[];
-    paperPositions: Record<string, unknown>[];
-    tradeJournal: Record<string, unknown>[];
+    paperPositions: PaperPosition[];
+    tradeJournal: TradeJournalEntry[];
     alerts: Record<string, unknown>[];
   };
 }

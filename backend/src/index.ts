@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import { serverConfig } from './config/env';
 import { apiRateLimiter } from './middleware/rateLimiter';
 import { errorHandler } from './middleware/errorHandler';
+import { brokerRouter } from './routes/brokerRoutes';
 import { healthRouter } from './routes/healthRoutes';
 import { marketRouter } from './routes/marketRoutes';
 
@@ -28,14 +29,16 @@ app.use('/api', apiRateLimiter);
 app.get('/', (_req, res) => {
   res.json({
     service: 'India Market Intelligence & Trading Workstation Backend',
-    version: '0.5.0',
-    phase: 4,
+    version: '0.6.0',
+    phase: 5,
     healthEndpoint: '/api/health',
+    brokerEndpoint: '/api/broker/status',
   });
 });
 
 app.use('/api/health', healthRouter);
 app.use('/api/market', marketRouter);
+app.use('/api/broker', brokerRouter);
 app.use(errorHandler);
 
 app.listen(serverConfig.port, () => {
