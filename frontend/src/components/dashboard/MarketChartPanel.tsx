@@ -3,22 +3,35 @@ import {
   ColorType,
   CrosshairMode,
   IChartApi,
+  IPriceLine,
   ISeriesApi,
   LineStyle,
   LineWidth,
   LogicalRange,
   MouseEventParams,
+  SeriesMarker,
   Time,
   UTCTimestamp,
   createChart,
 } from 'lightweight-charts';
-import { Maximize2, Sliders } from 'lucide-react';
-import { APP_CONFIG, INDICATOR_CATALOG } from '../../config/appConfig';
+import {
+  GitCommitHorizontal,
+  Maximize2,
+  PencilLine,
+  Settings2,
+  Sliders,
+  Trash2,
+} from 'lucide-react';
+import { APP_CONFIG, DEFAULT_INDICATOR_SETTINGS, INDICATOR_CATALOG } from '../../config/appConfig';
 import { formatIstTimestamp } from '../../config/marketHours';
 import {
   CandlesResponse,
+  ChartDrawingLine,
+  ChartSignalMarker,
   IndicatorId,
+  IndicatorSettings,
   NormalizedCandle,
+  SupportResistanceLevel,
   Timeframe,
 } from '../../types/market';
 import { ThemeMode } from '../../types/preferences';
@@ -45,6 +58,7 @@ interface MarketChartPanelProps {
   availableSymbols: string[];
   timeframe: Timeframe;
   enabledIndicators: IndicatorId[];
+  indicatorSettings?: IndicatorSettings;
   candlesData: CandlesResponse | null;
   loading: boolean;
   error: string | null;
@@ -52,22 +66,42 @@ interface MarketChartPanelProps {
   onChangeSymbol: (sym: string) => void;
   onChangeTimeframe: (tf: Timeframe) => void;
   onToggleIndicator: (id: IndicatorId) => void;
+  onUpdateIndicatorSettings?: (next: IndicatorSettings) => void;
+  // Phase 3 Optional Analysis Overlays & Drawing Tools
+  supportResistanceLevels?: SupportResistanceLevel[];
+  signalMarkers?: ChartSignalMarker[];
+  drawings?: ChartDrawingLine[];
+  onAddDrawing?: (line: Omit<ChartDrawingLine, 'id' | 'createdAt'>) => Promise<void> | void;
+  onDeleteDrawing?: (id: string) => Promise<void> | void;
+  showAnalysisTools?: boolean;
 }
 
 interface InteractiveChartCanvasProps {
   candles: NormalizedCandle[];
   seriesKind: MainSeriesKind;
   enabledIndicators: IndicatorId[];
+  indicatorSettings: IndicatorSettings;
   theme: ThemeMode;
   height: number;
+  showSrLines: boolean;
+  supportResistanceLevels: SupportResistanceLevel[];
+  showSignalMarkers: boolean;
+  signalMarkers: ChartSignalMarker[];
+  drawings: ChartDrawingLine[];
 }
 
 const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
   candles,
   seriesKind,
   enabledIndicators,
+  indicatorSettings,
   theme,
   height,
+  showSrLines,
+  supportResistanceLevels,
+  showSignalMarkers,
+  signalMarkers,
+  drawings,
 }) => {
   const mainContainerRef = useRef<HTMLDivElement | null>(null);
   const oscContainerRef = useRef<HTMLDivElement | null>(null);
@@ -75,6 +109,7 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
   const oscChartRef = useRef<IChartApi | null>(null);
 
   const baseSeriesRef = useRef<BasePriceSeriesApi | null>(null);
+  const priceLinesRef = useRef<IPriceLine[]>([]);
   const lineOverlayMapRef = useRef<Map<string, ISeriesApi<'Line'>>>(new Map());
   const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
 
@@ -88,7 +123,7 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
     [enabledIndicators]
   );
 
-  // Precompute all active indicator values cleanly
+  // Precompute all active indicator values using customizable indicator settings
   const computed = useMemo(() => {
     return {
       VWAP: enabledIndicators.includes('VWAP') ? calculateVWAP(candles).points : [],
@@ -97,15 +132,27 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
       EMA20: enabledIndicators.includes('EMA20') ? calculateEMA(candles, 20) : [],
       EMA50: enabledIndicators.includes('EMA50') ? calculateEMA(candles, 50) : [],
       EMA200: enabledIndicators.includes('EMA200') ? calculateEMA(candles, 200) : [],
-      SUPERTREND: enabledIndicators.includes('SUPERTREND') ? calculateSupertrend(candles, 10, 3) : [],
-      BB: enabledIndicators.includes('BB') ? calculateBollingerBands(candles, 20, 2) : [],
-      RSI: enabledIndicators.includes('RSI') ? calculateRSI(candles, 14) : [],
+      SUPERTREND: enabledIndicators.includes('SUPERTREND')
+        ? calculateSupertrend(
+            candles,
+            indicatorSettings.supertrendAtrPeriod,
+            indicatorSettings.supertrendMultiplier
+          )
+        : [],
+      BB: enabledIndicators.includes('BB')
+        ? calculateBollingerBands(candles, indicatorSettings.bbPeriod, indicatorSettings.bbStdDev)
+        : [],
+      RSI: enabledIndicators.includes('RSI')
+        ? calculateRSI(candles, indicatorSettings.rsiPeriod)
+        : [],
       MACD: enabledIndicators.includes('MACD') ? calculateMACD(candles, 12, 26, 9) : [],
-      ATR: enabledIndicators.includes('ATR') ? calculateATR(candles, 14) : [],
+      ATR: enabledIndicators.includes('ATR')
+        ? calculateATR(candles, indicatorSettings.atrPeriod)
+        : [],
     };
-  }, [candles, enabledIndicators]);
+  }, [candles, enabledIndicators, indicatorSettings]);
 
-  // 1. Mount main chart instance ONCE per theme/height (NOT on indicator toggle!)
+  // 1. Mount main chart instance ONCE per theme/height (never reloads on indicator/overlay toggles)
   useEffect(() => {
     const el = mainContainerRef.current;
     if (!el) return;
@@ -135,6 +182,7 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
     mainChartRef.current = chart;
     lineOverlayMapRef.current.clear();
     volumeSeriesRef.current = null;
+    priceLinesRef.current = [];
 
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
@@ -149,6 +197,7 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
       lineOverlayMapRef.current.clear();
       volumeSeriesRef.current = null;
       baseSeriesRef.current = null;
+      priceLinesRef.current = [];
       chart.remove();
       mainChartRef.current = null;
     };
@@ -162,6 +211,7 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
     if (baseSeriesRef.current) {
       chart.removeSeries(baseSeriesRef.current);
       baseSeriesRef.current = null;
+      priceLinesRef.current = [];
     }
 
     if (candles.length === 0) return;
@@ -219,7 +269,81 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
     };
   }, [candles, seriesKind]);
 
-  // 3. Dynamically add/remove overlay indicators WITHOUT reloading the main chart!
+  // 2b. Sync Horizontal Support/Resistance Lines, User Drawing Lines & Signal Markers without reloading chart
+  useEffect(() => {
+    const series = baseSeriesRef.current;
+    if (!series) return;
+
+    // Clear existing horizontal price lines
+    for (const pl of priceLinesRef.current) {
+      try {
+        series.removePriceLine(pl);
+      } catch {
+        // Ignore if series was recreated
+      }
+    }
+    priceLinesRef.current = [];
+
+    if (showSrLines && supportResistanceLevels.length > 0) {
+      for (const lvl of supportResistanceLevels) {
+        const color =
+          lvl.kind === 'RESISTANCE'
+            ? 'rgba(185, 28, 28, 0.72)'
+            : lvl.kind === 'SUPPORT'
+            ? 'rgba(21, 128, 61, 0.72)'
+            : 'rgba(3, 105, 161, 0.78)';
+        const pl = series.createPriceLine({
+          price: lvl.price,
+          color,
+          lineWidth: 1,
+          lineStyle: LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: lvl.label.replace(' (60 bars)', '').replace('Resistance ', '').replace('Support ', ''),
+        });
+        priceLinesRef.current.push(pl);
+      }
+    }
+
+    // Always render user-drawn horizontal lines for this symbol
+    for (const drawing of drawings) {
+      const pl = series.createPriceLine({
+        price: drawing.price,
+        color: drawing.color || '#1e40af',
+        lineWidth: 2,
+        lineStyle: LineStyle.Solid,
+        axisLabelVisible: true,
+        title: drawing.label,
+      });
+      priceLinesRef.current.push(pl);
+    }
+
+    // Signal entry/exit markers
+    if (showSignalMarkers && signalMarkers.length > 0) {
+      const formatted: SeriesMarker<Time>[] = signalMarkers
+        .slice()
+        .sort((a, b) => a.time - b.time)
+        .map((m) => ({
+          time: m.time as UTCTimestamp,
+          position: m.position,
+          color: m.color,
+          shape: m.shape,
+          text: m.text,
+        }));
+      series.setMarkers(formatted);
+    } else {
+      series.setMarkers([]);
+    }
+  }, [
+    candles,
+    seriesKind,
+    showSrLines,
+    supportResistanceLevels,
+    showSignalMarkers,
+    signalMarkers,
+    drawings,
+  ]);
+
+  // 3. Dynamically add/remove overlay indicators WITHOUT reloading the main chart
   useEffect(() => {
     const chart = mainChartRef.current;
     if (!chart) return;
@@ -261,7 +385,6 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
     syncLineSeries('EMA50', enabledIndicators.includes('EMA50'), computed.EMA50, '#d97706', 2, LineStyle.Solid);
     syncLineSeries('EMA200', enabledIndicators.includes('EMA200'), computed.EMA200, '#475569', 2, LineStyle.Solid);
 
-    // Bollinger Bands (upper, middle, lower)
     const bbEnabled = enabledIndicators.includes('BB') && computed.BB.length > 0;
     syncLineSeries(
       'BB_UPPER',
@@ -288,7 +411,6 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
       LineStyle.Dashed
     );
 
-    // Supertrend (per-point dynamic bullish/bearish color)
     const stEnabled = enabledIndicators.includes('SUPERTREND') && computed.SUPERTREND.length > 0;
     const existingSt = map.get('SUPERTREND');
     if (!stEnabled) {
@@ -315,7 +437,6 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
       map.set('SUPERTREND', series);
     }
 
-    // Volume histogram on bottom 20% overlay scale
     const volEnabled = enabledIndicators.includes('VOLUME') && candles.length > 0;
     if (!volEnabled) {
       if (volumeSeriesRef.current) {
@@ -499,11 +620,15 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
           {lastVwap !== undefined ? <span style={{ color: '#7c3aed' }}>VWAP {lastVwap.toFixed(2)}</span> : null}
           {lastSt ? (
             <span className={lastSt.direction === 1 ? 'text-up' : 'text-down'}>
-              ST {lastSt.value.toFixed(2)}
+              ST({indicatorSettings.supertrendAtrPeriod},{indicatorSettings.supertrendMultiplier}) {lastSt.value.toFixed(2)}
             </span>
           ) : null}
-          {lastRsi !== undefined ? <span style={{ color: '#9333ea' }}>RSI {lastRsi.toFixed(1)}</span> : null}
-          {lastAtr !== undefined ? <span style={{ color: '#b45309' }}>ATR {lastAtr.toFixed(2)}</span> : null}
+          {lastRsi !== undefined ? (
+            <span style={{ color: '#9333ea' }}>RSI({indicatorSettings.rsiPeriod}) {lastRsi.toFixed(1)}</span>
+          ) : null}
+          {lastAtr !== undefined ? (
+            <span style={{ color: '#b45309' }}>ATR({indicatorSettings.atrPeriod}) {lastAtr.toFixed(2)}</span>
+          ) : null}
         </div>
       ) : null}
 
@@ -512,9 +637,13 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
       {hasOscillator ? (
         <div style={{ marginTop: 6, borderTop: '1px solid var(--border-subtle)', paddingTop: 6 }}>
           <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 4, display: 'flex', gap: 10 }}>
-            {enabledIndicators.includes('RSI') ? <span style={{ color: '#9333ea' }}>● RSI (14)</span> : null}
+            {enabledIndicators.includes('RSI') ? (
+              <span style={{ color: '#9333ea' }}>● RSI ({indicatorSettings.rsiPeriod})</span>
+            ) : null}
             {enabledIndicators.includes('MACD') ? <span style={{ color: '#2563eb' }}>● MACD (12,26,9)</span> : null}
-            {enabledIndicators.includes('ATR') ? <span style={{ color: '#b45309' }}>● ATR (14)</span> : null}
+            {enabledIndicators.includes('ATR') ? (
+              <span style={{ color: '#b45309' }}>● ATR ({indicatorSettings.atrPeriod})</span>
+            ) : null}
           </div>
           <div ref={oscContainerRef} style={{ width: '100%', height: 135 }} />
         </div>
@@ -528,6 +657,7 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
   availableSymbols,
   timeframe,
   enabledIndicators,
+  indicatorSettings = DEFAULT_INDICATOR_SETTINGS,
   candlesData,
   loading,
   error,
@@ -535,13 +665,77 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
   onChangeSymbol,
   onChangeTimeframe,
   onToggleIndicator,
+  onUpdateIndicatorSettings,
+  supportResistanceLevels = [],
+  signalMarkers = [],
+  drawings = [],
+  onAddDrawing,
+  onDeleteDrawing,
+  showAnalysisTools = false,
 }) => {
   const [seriesKind, setSeriesKind] = useState<MainSeriesKind>('candlestick');
   const [fullscreen, setFullscreen] = useState(false);
   const [showIndicatorDrawer, setShowIndicatorDrawer] = useState(true);
+  const [showSrLines, setShowSrLines] = useState(showAnalysisTools);
+  const [showSignalMarkers, setShowSignalMarkers] = useState(showAnalysisTools);
+  const [showDrawingsBar, setShowDrawingsBar] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // Drawing form state
+  const [drawPrice, setDrawPrice] = useState('');
+  const [drawLabel, setDrawLabel] = useState('');
+  const [drawKind, setDrawKind] = useState<ChartDrawingLine['kind']>('SUPPORT');
+
+  // Indicator settings modal draft
+  const [draftSettings, setDraftSettings] = useState<IndicatorSettings>(indicatorSettings);
 
   const candles = candlesData?.candles || [];
   const freshness = candlesData?.freshness || 'UNAVAILABLE';
+  const latestClose = candles[candles.length - 1]?.close;
+
+  const openSettingsModal = () => {
+    setDraftSettings({ ...indicatorSettings });
+    setSettingsOpen(true);
+  };
+
+  const handleSaveSettings = (e: React.FormEvent) => {
+    e.preventDefault();
+    onUpdateIndicatorSettings?.({
+      rsiPeriod: Math.max(2, Math.min(50, Number(draftSettings.rsiPeriod) || 14)),
+      supertrendAtrPeriod: Math.max(2, Math.min(50, Number(draftSettings.supertrendAtrPeriod) || 10)),
+      supertrendMultiplier: Math.max(0.5, Math.min(10, Number(draftSettings.supertrendMultiplier) || 3)),
+      bbPeriod: Math.max(5, Math.min(100, Number(draftSettings.bbPeriod) || 20)),
+      bbStdDev: Math.max(0.5, Math.min(5, Number(draftSettings.bbStdDev) || 2)),
+      atrPeriod: Math.max(2, Math.min(50, Number(draftSettings.atrPeriod) || 14)),
+    });
+    setSettingsOpen(false);
+  };
+
+  const handleAddDrawingSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onAddDrawing) return;
+    const priceNum = Number(drawPrice);
+    if (!Number.isFinite(priceNum) || priceNum <= 0) return;
+
+    const color =
+      drawKind === 'SUPPORT'
+        ? '#15803d'
+        : drawKind === 'RESISTANCE'
+        ? '#b91c1c'
+        : drawKind === 'ALERT'
+        ? '#d97706'
+        : '#1e40af';
+
+    await onAddDrawing({
+      symbol,
+      price: Number(priceNum.toFixed(2)),
+      label: drawLabel.trim() || `${drawKind} ₹${priceNum.toFixed(2)}`,
+      color,
+      kind: drawKind,
+    });
+    setDrawPrice('');
+    setDrawLabel('');
+  };
 
   const renderControls = () => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 10 }}>
@@ -586,6 +780,40 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
               {kind === 'candlestick' ? 'Candles' : kind === 'line' ? 'Line' : 'Area'}
             </button>
           ))}
+
+          {showAnalysisTools ? (
+            <>
+              <button
+                type="button"
+                className={`btn btn-sm ${showSrLines ? 'btn-primary' : ''}`}
+                onClick={() => setShowSrLines((v) => !v)}
+                title="Toggle horizontal Pivot & Swing Support/Resistance overlays"
+              >
+                <GitCommitHorizontal size={13} />
+                S/R Lines
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${showSignalMarkers ? 'btn-primary' : ''}`}
+                onClick={() => setShowSignalMarkers((v) => !v)}
+                title="Toggle historical Entry & Exit signal markers"
+              >
+                Signals
+              </button>
+              {onAddDrawing ? (
+                <button
+                  type="button"
+                  className={`btn btn-sm ${showDrawingsBar ? 'btn-primary' : ''}`}
+                  onClick={() => setShowDrawingsBar((v) => !v)}
+                  title="Draw and manage horizontal price levels"
+                >
+                  <PencilLine size={13} />
+                  Draw ({drawings.length})
+                </button>
+              ) : null}
+            </>
+          ) : null}
+
           <button
             type="button"
             className={`btn btn-sm ${showIndicatorDrawer ? 'btn-primary' : ''}`}
@@ -594,6 +822,19 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
             <Sliders size={13} />
             Indicators ({enabledIndicators.length})
           </button>
+
+          {onUpdateIndicatorSettings ? (
+            <button
+              type="button"
+              className="btn-icon"
+              onClick={openSettingsModal}
+              title="Indicator parameter settings"
+              aria-label="Indicator parameter settings"
+            >
+              <Settings2 size={15} />
+            </button>
+          ) : null}
+
           <button
             type="button"
             className="btn-icon"
@@ -625,13 +866,83 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
           })}
         </div>
       ) : null}
+
+      {/* Interactive Horizontal Price-Level Drawing Toolbar */}
+      {showAnalysisTools && showDrawingsBar && onAddDrawing ? (
+        <div className="drawing-toolbar">
+          <form onSubmit={(e) => void handleAddDrawingSubmit(e)} className="drawing-form">
+            <select
+              className="select"
+              style={{ width: 122, padding: '5px 8px', fontSize: 12 }}
+              value={drawKind}
+              onChange={(e) => setDrawKind(e.target.value as ChartDrawingLine['kind'])}
+              aria-label="Drawing level type"
+            >
+              <option value="SUPPORT">Support Line</option>
+              <option value="RESISTANCE">Resistance Line</option>
+              <option value="ALERT">Trigger / Alert</option>
+              <option value="CUSTOM">Custom Level</option>
+            </select>
+            <input
+              className="input mono"
+              style={{ width: 118, padding: '5px 8px', fontSize: 12 }}
+              type="number"
+              step="0.05"
+              placeholder={latestClose ? `₹${latestClose.toFixed(2)}` : 'Price ₹'}
+              value={drawPrice}
+              onChange={(e) => setDrawPrice(e.target.value)}
+              required
+            />
+            <input
+              className="input"
+              style={{ width: 150, padding: '5px 8px', fontSize: 12 }}
+              placeholder="Label (optional)"
+              value={drawLabel}
+              onChange={(e) => setDrawLabel(e.target.value)}
+            />
+            {latestClose ? (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setDrawPrice(latestClose.toFixed(2))}
+              >
+                Use LTP
+              </button>
+            ) : null}
+            <button type="submit" className="btn btn-sm btn-primary">
+              + Plot Line
+            </button>
+          </form>
+
+          {drawings.length > 0 ? (
+            <div className="drawing-chips-row">
+              {drawings.map((d) => (
+                <span key={d.id} className="drawing-chip mono">
+                  <span className="indicator-dot" style={{ backgroundColor: d.color }} />
+                  {d.label}: ₹{d.price.toFixed(2)}
+                  {onDeleteDrawing ? (
+                    <button
+                      type="button"
+                      className="drawing-del-btn"
+                      onClick={() => void onDeleteDrawing(d.id)}
+                      aria-label={`Remove ${d.label}`}
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  ) : null}
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 
   return (
     <>
       <Card
-        title={`${symbol} — Main Market Chart (${timeframe})`}
+        title={`${symbol} — Interactive Chart (${timeframe})`}
         subtitle={
           candlesData
             ? `Provider: ${candlesData.provider} · Updated: ${formatIstTimestamp(candlesData.lastUpdated)} · ${candles.length} bars`
@@ -648,7 +959,7 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
             title="No Chart Data Available"
             description={
               error ||
-              'Connect Upstox or Yahoo Finance in your backend `.env`, or toggle DEMO Preview Mode in the top bar to test all 10 timeframes and 12 indicators.'
+              'Connect Upstox or Yahoo Finance in your backend `.env`, or toggle DEMO Preview Mode to inspect charts, indicators, S/R lines and markers.'
             }
           />
         ) : (
@@ -656,8 +967,14 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
             candles={candles}
             seriesKind={seriesKind}
             enabledIndicators={enabledIndicators}
+            indicatorSettings={indicatorSettings}
             theme={theme}
             height={380}
+            showSrLines={showSrLines}
+            supportResistanceLevels={supportResistanceLevels}
+            showSignalMarkers={showSignalMarkers}
+            signalMarkers={signalMarkers}
+            drawings={drawings}
           />
         )}
       </Card>
@@ -676,10 +993,124 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
             candles={candles}
             seriesKind={seriesKind}
             enabledIndicators={enabledIndicators}
+            indicatorSettings={indicatorSettings}
             theme={theme}
             height={520}
+            showSrLines={showSrLines}
+            supportResistanceLevels={supportResistanceLevels}
+            showSignalMarkers={showSignalMarkers}
+            signalMarkers={signalMarkers}
+            drawings={drawings}
           />
         )}
+      </Modal>
+
+      <Modal
+        isOpen={settingsOpen}
+        title="Indicator Parameter Settings"
+        onClose={() => setSettingsOpen(false)}
+        size="sm"
+      >
+        <form onSubmit={handleSaveSettings} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 500, marginBottom: 4 }}>RSI Period</label>
+              <input
+                className="input mono"
+                type="number"
+                min={2}
+                max={50}
+                value={draftSettings.rsiPeriod}
+                onChange={(e) => setDraftSettings({ ...draftSettings, rsiPeriod: Number(e.target.value) })}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 500, marginBottom: 4 }}>ATR Period</label>
+              <input
+                className="input mono"
+                type="number"
+                min={2}
+                max={50}
+                value={draftSettings.atrPeriod}
+                onChange={(e) => setDraftSettings({ ...draftSettings, atrPeriod: Number(e.target.value) })}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 500, marginBottom: 4 }}>Supertrend ATR</label>
+              <input
+                className="input mono"
+                type="number"
+                min={2}
+                max={50}
+                value={draftSettings.supertrendAtrPeriod}
+                onChange={(e) =>
+                  setDraftSettings({ ...draftSettings, supertrendAtrPeriod: Number(e.target.value) })
+                }
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 500, marginBottom: 4 }}>
+                Supertrend Factor
+              </label>
+              <input
+                className="input mono"
+                type="number"
+                step="0.1"
+                min={0.5}
+                max={10}
+                value={draftSettings.supertrendMultiplier}
+                onChange={(e) =>
+                  setDraftSettings({ ...draftSettings, supertrendMultiplier: Number(e.target.value) })
+                }
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 500, marginBottom: 4 }}>
+                Bollinger Period
+              </label>
+              <input
+                className="input mono"
+                type="number"
+                min={5}
+                max={100}
+                value={draftSettings.bbPeriod}
+                onChange={(e) => setDraftSettings({ ...draftSettings, bbPeriod: Number(e.target.value) })}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 500, marginBottom: 4 }}>
+                Bollinger StdDev
+              </label>
+              <input
+                className="input mono"
+                type="number"
+                step="0.1"
+                min={0.5}
+                max={5}
+                value={draftSettings.bbStdDev}
+                onChange={(e) => setDraftSettings({ ...draftSettings, bbStdDev: Number(e.target.value) })}
+              />
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setDraftSettings({ ...DEFAULT_INDICATOR_SETTINGS })}
+            >
+              Reset Defaults
+            </button>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="btn btn-sm" onClick={() => setSettingsOpen(false)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-sm btn-primary">
+                Apply Parameters
+              </button>
+            </div>
+          </div>
+        </form>
       </Modal>
     </>
   );

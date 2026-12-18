@@ -1,11 +1,11 @@
 import { openDB, DBSchema, IDBPDatabase } from 'idb';
 import { APP_CONFIG, DEFAULT_INDEX_CARDS } from '../../config/appConfig';
-import { FiiDiiDayEntry, IndexCardConfig } from '../../types/market';
+import { ChartDrawingLine, FiiDiiDayEntry, IndexCardConfig, SavedCustomScan } from '../../types/market';
 import { StorageBackupPayload, WatchlistRecord } from '../../types/preferences';
 import { localStorageService } from './localStorageService';
 
 export const DB_NAME = 'india_market_workstation_db';
-export const DB_SCHEMA_VERSION = 2;
+export const DB_SCHEMA_VERSION = 3;
 
 interface WorkstationDB extends DBSchema {
   watchlists: {
@@ -19,6 +19,14 @@ interface WorkstationDB extends DBSchema {
   fiiDiiEntries: {
     key: string;
     value: FiiDiiDayEntry;
+  };
+  chartDrawings: {
+    key: string;
+    value: ChartDrawingLine;
+  };
+  customScans: {
+    key: string;
+    value: SavedCustomScan;
   };
   paperTrades: {
     key: string;
@@ -70,6 +78,12 @@ function getDb(): Promise<IDBPDatabase<WorkstationDB>> {
         }
         if (!db.objectStoreNames.contains('fiiDiiEntries')) {
           db.createObjectStore('fiiDiiEntries', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('chartDrawings')) {
+          db.createObjectStore('chartDrawings', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('customScans')) {
+          db.createObjectStore('customScans', { keyPath: 'id' });
         }
         if (!db.objectStoreNames.contains('paperTrades')) {
           db.createObjectStore('paperTrades', { keyPath: 'id' });
@@ -193,12 +207,50 @@ export const indexedDbService = {
     await db.delete('fiiDiiEntries', id);
   },
 
+  async getChartDrawings(symbol?: string): Promise<ChartDrawingLine[]> {
+    const db = await getDb();
+    const all = await db.getAll('chartDrawings');
+    const filtered = symbol ? all.filter((d) => d.symbol === symbol) : all;
+    return filtered.sort((a, b) => b.price - a.price);
+  },
+
+  async saveChartDrawing(line: ChartDrawingLine): Promise<void> {
+    const db = await getDb();
+    await db.put('chartDrawings', line);
+  },
+
+  async deleteChartDrawing(id: string): Promise<void> {
+    const db = await getDb();
+    await db.delete('chartDrawings', id);
+  },
+
+  async getCustomScans(): Promise<SavedCustomScan[]> {
+    const db = await getDb();
+    const all = await db.getAll('customScans');
+    return all.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  },
+
+  async saveCustomScan(scan: SavedCustomScan): Promise<void> {
+    const db = await getDb();
+    await db.put('customScans', {
+      ...scan,
+      updatedAt: new Date().toISOString(),
+    });
+  },
+
+  async deleteCustomScan(id: string): Promise<void> {
+    const db = await getDb();
+    await db.delete('customScans', id);
+  },
+
   async getStoreCounts(): Promise<Record<string, number>> {
     const db = await getDb();
     return {
       watchlists: await db.count('watchlists'),
       indexCards: await db.count('indexCards'),
       fiiDiiEntries: await db.count('fiiDiiEntries'),
+      chartDrawings: await db.count('chartDrawings'),
+      customScans: await db.count('customScans'),
       paperTrades: await db.count('paperTrades'),
       paperPositions: await db.count('paperPositions'),
       tradeJournal: await db.count('tradeJournal'),
@@ -218,6 +270,8 @@ export const indexedDbService = {
         watchlists: await db.getAll('watchlists'),
         indexCards: await db.getAll('indexCards'),
         fiiDiiEntries: await db.getAll('fiiDiiEntries'),
+        chartDrawings: await db.getAll('chartDrawings'),
+        customScans: await db.getAll('customScans'),
         paperTrades: await db.getAll('paperTrades'),
         paperPositions: await db.getAll('paperPositions'),
         tradeJournal: await db.getAll('tradeJournal'),
@@ -238,7 +292,17 @@ export const indexedDbService = {
     }
 
     const tx = db.transaction(
-      ['watchlists', 'indexCards', 'fiiDiiEntries', 'paperTrades', 'paperPositions', 'tradeJournal', 'alerts'],
+      [
+        'watchlists',
+        'indexCards',
+        'fiiDiiEntries',
+        'chartDrawings',
+        'customScans',
+        'paperTrades',
+        'paperPositions',
+        'tradeJournal',
+        'alerts',
+      ],
       'readwrite'
     );
 
@@ -262,6 +326,22 @@ export const indexedDbService = {
       for (const item of payload.stores.fiiDiiEntries) {
         if (item?.id) {
           await tx.objectStore('fiiDiiEntries').put(item);
+          restoredRecords += 1;
+        }
+      }
+    }
+    if (Array.isArray(payload.stores.chartDrawings)) {
+      for (const item of payload.stores.chartDrawings) {
+        if (item?.id) {
+          await tx.objectStore('chartDrawings').put(item);
+          restoredRecords += 1;
+        }
+      }
+    }
+    if (Array.isArray(payload.stores.customScans)) {
+      for (const item of payload.stores.customScans) {
+        if (item?.id) {
+          await tx.objectStore('customScans').put(item);
           restoredRecords += 1;
         }
       }

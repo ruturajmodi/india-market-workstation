@@ -6,6 +6,7 @@ import {
   MarketOverviewData,
   NormalizedQuote,
   ProviderHealth,
+  ScannerDatasetResponse,
   Timeframe,
 } from '../../types/market';
 import { errorService } from '../errorService';
@@ -179,6 +180,31 @@ class MarketDataManager {
 
     const data = await this.executeWithRetry(() => this.adapter.getHeatmapSnapshot(this.activeProvider));
     this.cache.set(key, { value: data, expiresAt: Date.now() + 20000 });
+    return data;
+  }
+
+  public async getScannerDataset(
+    timeframe: Timeframe,
+    symbols?: string[],
+    bypassCache = false
+  ): Promise<ScannerDatasetResponse> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error('Offline mode active: stock scanner data unavailable.');
+    }
+
+    const symKey = symbols && symbols.length > 0 ? symbols.join(',') : 'default';
+    const key = `scanner:${this.activeProvider}:${timeframe}:${symKey}`;
+    if (!bypassCache) {
+      const hit = this.cache.get(key) as MemoryCacheEntry<ScannerDatasetResponse> | undefined;
+      if (hit && hit.expiresAt > Date.now()) {
+        return hit.value;
+      }
+    }
+
+    const data = await this.executeWithRetry(() =>
+      this.adapter.getScannerDataset(timeframe, symbols, this.activeProvider)
+    );
+    this.cache.set(key, { value: data, expiresAt: Date.now() + 25000 });
     return data;
   }
 

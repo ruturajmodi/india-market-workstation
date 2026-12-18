@@ -27,6 +27,15 @@ export interface IndicatorMeta {
   description: string;
 }
 
+export interface IndicatorSettings {
+  rsiPeriod: number;
+  supertrendAtrPeriod: number;
+  supertrendMultiplier: number;
+  bbPeriod: number;
+  bbStdDev: number;
+  atrPeriod: number;
+}
+
 export type MarketSessionCode =
   | 'PRE_OPEN'
   | 'OPEN'
@@ -295,4 +304,144 @@ export interface StockPlaybookSection {
   target3: number | null;
   riskReward: string | null;
   invalidation: string;
+}
+
+// =========================================================
+// PHASE 3 — STOCK SCANNER, CHART DRAWINGS & SIGNAL MARKERS
+// =========================================================
+export type ScannerFilterId =
+  | 'PRICE_ABOVE_VWAP'
+  | 'PRICE_BELOW_VWAP'
+  | 'EMA_8_13_BULL'
+  | 'EMA_8_13_BEAR'
+  | 'EMA_20_50_CROSS'
+  | 'ORB_BREAKOUT'
+  | 'ORB_BREAKDOWN'
+  | 'VOLUME_EXPANSION'
+  | 'UNUSUAL_VOLUME'
+  | 'RSI_STRENGTH'
+  | 'RSI_WEAKNESS'
+  | 'RELATIVE_STRENGTH'
+  | 'RELATIVE_WEAKNESS'
+  | 'SUPPORT_BREAKOUT'
+  | 'RESISTANCE_BREAKOUT'
+  | 'PULLBACK_TO_VWAP'
+  | 'EMA_REJECTION'
+  | 'BULLISH_CANDLESTICK'
+  | 'BEARISH_CANDLESTICK';
+
+export interface ScannerFilterMeta {
+  id: ScannerFilterId;
+  label: string;
+  category: 'VWAP' | 'EMA' | 'ORB' | 'VOLUME' | 'MOMENTUM' | 'STRUCTURE' | 'CANDLESTICK';
+  bias: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+  description: string;
+}
+
+export type CustomConditionMetric =
+  | 'lastPrice'
+  | 'changePercent'
+  | 'rsi14'
+  | 'volumeRatio'
+  | 'relativeStrength'
+  | 'distVwapPct'
+  | 'atrPct'
+  | 'ema8_13SpreadPct';
+
+export type CustomConditionOperator = '>' | '>=' | '<' | '<=';
+
+export interface CustomScannerCondition {
+  id: string;
+  metric: CustomConditionMetric;
+  operator: CustomConditionOperator;
+  value: number;
+}
+
+export interface SavedCustomScan {
+  id: string;
+  name: string;
+  selectedFilters: ScannerFilterId[];
+  filterMatchMode: 'ALL' | 'ANY';
+  customConditions: CustomScannerCondition[];
+  customLogic: 'AND' | 'OR';
+  universe: 'ALL' | StockUniverseTier;
+  sectorId: string;
+  fnoOnly: boolean;
+  updatedAt: string;
+}
+
+export interface ScannerRawItem {
+  symbol: string;
+  name: string;
+  sectorId: string;
+  sectorName: string;
+  isFno: boolean;
+  universes: StockUniverseTier[];
+  avgVolume: number;
+  quote: NormalizedQuote;
+  candles: NormalizedCandle[];
+}
+
+export interface ScannerDatasetResponse {
+  available: boolean;
+  freshness: DataFreshness;
+  provider: string;
+  timeframe: Timeframe;
+  benchmarkChangePercent: number;
+  scannedCount: number;
+  lastUpdated: string;
+  items: ScannerRawItem[];
+}
+
+export interface ScannerEvaluatedRow {
+  symbol: string;
+  name: string;
+  sectorId: string;
+  sectorName: string;
+  isFno: boolean;
+  universes: StockUniverseTier[];
+  lastPrice: number;
+  change: number;
+  changePercent: number;
+  volume: number;
+  avgVolume: number;
+  volumeRatio: number;
+  tradedValueCr: number;
+  relativeStrength: number;
+  vwap: number | null;
+  distVwapPct: number | null;
+  ema8: number | null;
+  ema13: number | null;
+  ema20: number | null;
+  ema50: number | null;
+  ema8_13SpreadPct: number | null;
+  rsi14: number | null;
+  atr14: number | null;
+  atrPct: number | null;
+  orbHigh: number | null;
+  orbLow: number | null;
+  bullishPattern: string | null;
+  bearishPattern: string | null;
+  matchedFilters: ScannerFilterId[];
+  signalBias: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+  freshness: DataFreshness;
+  timestamp: string;
+}
+
+export interface ChartDrawingLine {
+  id: string;
+  symbol: string;
+  price: number;
+  label: string;
+  color: string;
+  kind: 'SUPPORT' | 'RESISTANCE' | 'ALERT' | 'CUSTOM';
+  createdAt: string;
+}
+
+export interface ChartSignalMarker {
+  time: number;
+  position: 'belowBar' | 'aboveBar';
+  color: string;
+  shape: 'arrowUp' | 'arrowDown' | 'circle';
+  text: string;
 }

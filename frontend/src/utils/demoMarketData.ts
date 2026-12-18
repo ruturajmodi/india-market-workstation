@@ -6,6 +6,8 @@ import {
   MarketOverviewData,
   NormalizedCandle,
   NormalizedQuote,
+  ScannerDatasetResponse,
+  ScannerRawItem,
   SectorHeatmapItem,
   StockHeatmapItem,
   Timeframe,
@@ -415,5 +417,128 @@ export function buildDemoMarketOverview(): MarketOverviewData {
       { symbol: 'PVRINOX', lastPrice: 1412.0, changePercent: -2.26, volume: 1640000 },
       { symbol: 'GODREJPROP', lastPrice: 2842.0, changePercent: -2.14, volume: 1890000 },
     ],
+  };
+}
+
+/**
+ * Builds deterministic DEMO OHLCV histories across all 64 NSE stocks with varied
+ * realistic price-action shapes (breakouts, pullbacks, EMA crossovers, volume surges,
+ * and reversal candles) so every Phase 3 scanner filter can be tested honestly.
+ */
+export function buildDemoScannerDataset(timeframe: Timeframe): ScannerDatasetResponse {
+  const heatmap = buildDemoHeatmapSnapshot();
+  const quotes = buildDemoBatchQuotes(NSE_STOCKS.map((s) => s.symbol));
+  const sectorNameById = new Map(NSE_SECTORS.map((s) => [s.id, s.name]));
+
+  const items: ScannerRawItem[] = NSE_STOCKS.map((meta, idx) => {
+    const baseRes = buildDemoCandles(meta.symbol, timeframe);
+    const candles = baseRes.candles.map((c) => ({ ...c }));
+    const quote = quotes[meta.symbol];
+
+    // Apply deterministic realistic terminal bar formations on subsets of stocks
+    // so genuine scanner rules (breakouts, pullbacks, crossovers, candlestick patterns) trigger naturally
+    if (candles.length >= 40) {
+      const n = candles.length;
+      const last = candles[n - 1];
+      const prev = candles[n - 2];
+      const mod = idx % 8;
+
+      if (mod === 0) {
+        // Resistance Breakout + Volume Expansion + Bullish Marubozu
+        const priorHigh = Math.max(...candles.slice(-21, -1).map((c) => c.high));
+        last.open = Number((priorHigh * 0.999).toFixed(2));
+        last.close = Number((priorHigh * 1.008).toFixed(2));
+        last.high = Number((last.close * 1.001).toFixed(2));
+        last.low = Number((last.open * 0.999).toFixed(2));
+        last.volume = Math.round(last.volume * 2.1);
+      } else if (mod === 1) {
+        // Hammer / Bullish Pin Bar + Pullback / EMA Rejection
+        const mid = prev.close;
+        last.open = Number((mid * 0.999).toFixed(2));
+        last.close = Number((mid * 1.0015).toFixed(2));
+        last.high = Number((last.close * 1.001).toFixed(2));
+        last.low = Number((mid * 0.991).toFixed(2));
+        last.volume = Math.round(last.volume * 1.6);
+      } else if (mod === 2) {
+        // Support Breakdown + Bearish Engulfing + Volume Expansion
+        const priorLow = Math.min(...candles.slice(-21, -1).map((c) => c.low));
+        prev.open = Number((priorLow * 1.001).toFixed(2));
+        prev.close = Number((priorLow * 1.005).toFixed(2));
+        prev.high = Number((prev.close * 1.001).toFixed(2));
+        prev.low = Number((prev.open * 0.999).toFixed(2));
+
+        last.open = Number((prev.close * 1.001).toFixed(2));
+        last.close = Number((priorLow * 0.992).toFixed(2));
+        last.high = Number((last.open * 1.001).toFixed(2));
+        last.low = Number((last.close * 0.999).toFixed(2));
+        last.volume = Math.round(last.volume * 1.9);
+      } else if (mod === 3) {
+        // Shooting Star / Upper Wick Rejection
+        const mid = prev.close;
+        last.open = Number((mid * 1.001).toFixed(2));
+        last.close = Number((mid * 0.9985).toFixed(2));
+        last.high = Number((mid * 1.009).toFixed(2));
+        last.low = Number((last.close * 0.999).toFixed(2));
+      } else if (mod === 4) {
+        // Fresh EMA 8/13 Bullish Crossover acceleration
+        for (let k = n - 12; k < n - 4; k += 1) {
+          candles[k].close = Number((candles[k].close * 0.994).toFixed(2));
+          candles[k].low = Math.min(candles[k].low, candles[k].close);
+        }
+        for (let k = n - 4; k < n; k += 1) {
+          const prevC = candles[k - 1].close;
+          candles[k].open = prevC;
+          candles[k].close = Number((prevC * 1.0045).toFixed(2));
+          candles[k].high = Number((candles[k].close * 1.0015).toFixed(2));
+          candles[k].low = Number((prevC * 0.999).toFixed(2));
+        }
+        last.volume = Math.round(last.volume * 1.65);
+      } else if (mod === 5) {
+        // Fresh EMA 8/13 Bearish Crossover rollover
+        for (let k = n - 12; k < n - 4; k += 1) {
+          candles[k].close = Number((candles[k].close * 1.006).toFixed(2));
+          candles[k].high = Math.max(candles[k].high, candles[k].close);
+        }
+        for (let k = n - 4; k < n; k += 1) {
+          const prevC = candles[k - 1].close;
+          candles[k].open = prevC;
+          candles[k].close = Number((prevC * 0.9955).toFixed(2));
+          candles[k].low = Number((candles[k].close * 0.9985).toFixed(2));
+          candles[k].high = Number((prevC * 1.001).toFixed(2));
+        }
+        last.volume = Math.round(last.volume * 1.55);
+      } else if (mod === 6) {
+        // Bullish Engulfing near VWAP
+        prev.open = Number((prev.close * 1.003).toFixed(2));
+        prev.high = Math.max(prev.high, prev.open);
+        last.open = Number((prev.close * 0.999).toFixed(2));
+        last.close = Number((prev.open * 1.0025).toFixed(2));
+        last.high = Number((last.close * 1.001).toFixed(2));
+        last.low = Number((last.open * 0.999).toFixed(2));
+      }
+    }
+
+    return {
+      symbol: meta.symbol,
+      name: meta.name,
+      sectorId: meta.sectorId,
+      sectorName: sectorNameById.get(meta.sectorId) || meta.sectorId,
+      isFno: meta.isFno,
+      universes: meta.universes,
+      avgVolume: meta.avgVolume,
+      quote,
+      candles,
+    };
+  });
+
+  return {
+    available: true,
+    freshness: 'DEMO',
+    provider: 'demo-simulator',
+    timeframe,
+    benchmarkChangePercent: heatmap.benchmarkChangePercent,
+    scannedCount: items.length,
+    lastUpdated: new Date().toISOString(),
+    items,
   };
 }

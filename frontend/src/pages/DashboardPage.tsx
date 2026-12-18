@@ -167,6 +167,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         availableSymbols={availableChartSymbols}
         timeframe={preferences.defaultTimeframe}
         enabledIndicators={preferences.enabledIndicators}
+        indicatorSettings={preferences.indicatorSettings}
         candlesData={candlesData}
         loading={candlesLoading}
         error={candlesError}
@@ -174,6 +175,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         onChangeSymbol={(sym) => onUpdatePreferences({ activeChartSymbol: sym })}
         onChangeTimeframe={(tf: Timeframe) => onUpdatePreferences({ defaultTimeframe: tf })}
         onToggleIndicator={handleToggleIndicator}
+        onUpdateIndicatorSettings={(next) => onUpdatePreferences({ indicatorSettings: next })}
       />
 
       {/* B & F. FII/DII Panel + Rule-Based Market Overview */}

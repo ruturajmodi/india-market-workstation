@@ -4,7 +4,10 @@ import {
   ArrowLeft,
   BookmarkCheck,
   BookmarkPlus,
+  Calculator,
+  ExternalLink,
   FlaskConical,
+  Newspaper,
   Plus,
   RefreshCw,
 } from 'lucide-react';
@@ -14,7 +17,9 @@ import { marketDataManager } from '../services/marketData';
 import { indexedDbService } from '../services/storage';
 import {
   CandlesResponse,
+  ChartDrawingLine,
   IndicatorId,
+  IndicatorSettings,
   NormalizedQuote,
   StockPlaybookSection,
   Timeframe,
@@ -23,6 +28,7 @@ import { NavRouteId } from '../types/navigation';
 import { UserPreferences, WatchlistRecord } from '../types/preferences';
 import { buildDemoBatchQuotes, buildDemoCandles } from '../utils/demoMarketData';
 import { formatCrores, formatIndianVolume } from '../utils/heatmapAnalytics';
+import { generateChartSignalMarkers } from '../utils/scannerEngine';
 import {
   buildStockPlaybooks,
   computeSupportResistanceLevels,
@@ -37,6 +43,7 @@ import { MarketChartPanel } from '../components/dashboard/MarketChartPanel';
 
 interface StockAnalysisPageProps {
   symbol: string;
+  returnRoute: 'scanner' | 'heatmap' | 'dashboard';
   preferences: UserPreferences;
   onUpdatePreferences: (patch: Partial<UserPreferences>) => void;
   isOnline: boolean;
@@ -45,6 +52,7 @@ interface StockAnalysisPageProps {
 
 export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
   symbol,
+  returnRoute,
   preferences,
   onUpdatePreferences,
   isOnline,
@@ -56,6 +64,14 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [activeHorizon, setActiveHorizon] = useState<StockPlaybookSection['horizon']>('INTRADAY');
 
+  // Risk/Reward calculator inputs
+  const [capitalStr, setCapitalStr] = useState('100000');
+  const [riskPctStr, setRiskPctStr] = useState('1');
+
+  // Persisted Chart Drawings per symbol
+  const [drawings, setDrawings] = useState<ChartDrawingLine[]>([]);
+
+  // Watchlist modal state
   const [watchlists, setWatchlists] = useState<WatchlistRecord[]>([]);
   const [wlModalOpen, setWlModalOpen] = useState(false);
   const [newWlName, setNewWlName] = useState('');
@@ -65,15 +81,20 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
   const sectorMeta = stockMeta ? NSE_SECTOR_MAP[stockMeta.sectorId] : null;
   const allStockSymbols = useMemo(() => NSE_STOCKS.map((s) => s.symbol), []);
 
-  const loadWatchlists = useCallback(async () => {
+  const loadLocalAssets = useCallback(async () => {
     try {
       await indexedDbService.initialize();
-      const lists = await indexedDbService.getWatchlists();
+      const [lists, symbolDrawings] = await Promise.all([
+        indexedDbService.getWatchlists(),
+        indexedDbService.getChartDrawings(symbol),
+      ]);
       setWatchlists(lists);
+      setDrawings(symbolDrawings);
     } catch {
       setWatchlists([]);
+      setDrawings([]);
     }
-  }, []);
+  }, [symbol]);
 
   const loadSymbolData = useCallback(
     async (bypassCache = false) => {
@@ -114,8 +135,8 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
   );
 
   useEffect(() => {
-    void loadWatchlists();
-  }, [loadWatchlists]);
+    void loadLocalAssets();
+  }, [loadLocalAssets]);
 
   useEffect(() => {
     void loadSymbolData(false);
@@ -126,8 +147,78 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
   const srLevels = useMemo(() => computeSupportResistanceLevels(candles), [candles]);
   const quickSignals = useMemo(() => evaluateQuickSignals(candles, techSnapshot), [candles, techSnapshot]);
   const playbooks = useMemo(() => buildStockPlaybooks(candles, techSnapshot), [candles, techSnapshot]);
+  const signalMarkers = useMemo(
+    () =>
+      generateChartSignalMarkers(
+        candles,
+        preferences.indicatorSettings.supertrendAtrPeriod,
+        preferences.indicatorSettings.supertrendMultiplier
+      ),
+    [candles, preferences.indicatorSettings.supertrendAtrPeriod, preferences.indicatorSettings.supertrendMultiplier]
+  );
 
   const activePlaybook = playbooks.find((p) => p.horizon === activeHorizon) || playbooks[0];
+
+  // Risk/Reward Position Sizing calculation from active playbook (or ATR fallback when waiting)
+  const riskPlan = useMemo(() => {
+    const capital = Math.max(0, Number(capitalStr) || 0);
+    const riskPct = Math.max(0.1, Math.min(10, Number(riskPctStr) || 1));
+    const maxRiskRs = (capital * riskPct) / 100;
+    const entry = techSnapshot.lastClose ?? quote?.lastPrice ?? null;
+
+    if (entry === null || activePlaybook.status !== 'READY' || activePlaybook.stopLoss === null) {
+      return {
+        valid: false,
+        maxRiskRs,
+        entry,
+        sl: null,
+        riskPerShare: null,
+        qty: 0,
+        capitalRequired: 0,
+        t1Profit: 0,
+        t2Profit: 0,
+        t3Profit: 0,
+      };
+    }
+
+    const sl = activePlaybook.stopLoss;
+    const riskPerShare = Math.abs(entry - sl);
+    if (riskPerShare <= 0) {
+      return {
+        valid: false,
+        maxRiskRs,
+        entry,
+        sl,
+        riskPerShare: 0,
+        qty: 0,
+        capitalRequired: 0,
+        t1Profit: 0,
+        t2Profit: 0,
+        t3Profit: 0,
+      };
+    }
+
+    const qtyByRisk = Math.floor(maxRiskRs / riskPerShare);
+    const maxAffordableQty = entry > 0 ? Math.floor(capital / entry) : qtyByRisk;
+    const qty = Math.max(0, Math.min(qtyByRisk, maxAffordableQty));
+    const capitalRequired = Number((qty * entry).toFixed(2));
+    const t1Profit = activePlaybook.target1 !== null ? Number((Math.abs(activePlaybook.target1 - entry) * qty).toFixed(2)) : 0;
+    const t2Profit = activePlaybook.target2 !== null ? Number((Math.abs(activePlaybook.target2 - entry) * qty).toFixed(2)) : 0;
+    const t3Profit = activePlaybook.target3 !== null ? Number((Math.abs(activePlaybook.target3 - entry) * qty).toFixed(2)) : 0;
+
+    return {
+      valid: true,
+      maxRiskRs: Number(maxRiskRs.toFixed(2)),
+      entry,
+      sl,
+      riskPerShare: Number(riskPerShare.toFixed(2)),
+      qty,
+      capitalRequired,
+      t1Profit,
+      t2Profit,
+      t3Profit,
+    };
+  }, [capitalStr, riskPctStr, techSnapshot.lastClose, quote?.lastPrice, activePlaybook]);
 
   const isInAnyWatchlist = useMemo(
     () => watchlists.some((w) => w.symbols.includes(symbol)),
@@ -138,7 +229,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
     const exists = wl.symbols.includes(symbol);
     const nextSymbols = exists ? wl.symbols.filter((s) => s !== symbol) : [...wl.symbols, symbol];
     await indexedDbService.saveWatchlist({ ...wl, symbols: nextSymbols });
-    await loadWatchlists();
+    await loadLocalAssets();
     setWlFeedback(exists ? `Removed ${symbol} from "${wl.name}".` : `Added ${symbol} to "${wl.name}".`);
   };
 
@@ -153,8 +244,22 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
       updatedAt: new Date().toISOString(),
     });
     setNewWlName('');
-    await loadWatchlists();
+    await loadLocalAssets();
     setWlFeedback(`Created watchlist "${name}" with ${symbol}.`);
+  };
+
+  const handleAddDrawing = async (line: Omit<ChartDrawingLine, 'id' | 'createdAt'>) => {
+    await indexedDbService.saveChartDrawing({
+      ...line,
+      id: `draw-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: new Date().toISOString(),
+    });
+    await loadLocalAssets();
+  };
+
+  const handleDeleteDrawing = async (id: string) => {
+    await indexedDbService.deleteChartDrawing(id);
+    await loadLocalAssets();
   };
 
   const handleToggleIndicator = (id: IndicatorId) => {
@@ -167,20 +272,26 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
 
   const freshness = quote?.freshness || candlesData?.freshness || 'UNAVAILABLE';
   const tradedValueCr = quote ? Number(((quote.lastPrice * quote.volume) / 1e7).toFixed(2)) : null;
+  const backLabel =
+    returnRoute === 'scanner'
+      ? 'Back to Scanner'
+      : returnRoute === 'heatmap'
+      ? 'Back to Heatmap'
+      : 'Back to Dashboard';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* Top Action Bar */}
       <div className="dashboard-toolbar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn-sm" onClick={() => onNavigate('heatmap')}>
+          <button type="button" className="btn btn-sm" onClick={() => onNavigate(returnRoute)}>
             <ArrowLeft size={13} />
-            Back to Heatmap
+            {backLabel}
           </button>
 
           <select
             className="select"
-            style={{ width: 'auto', minWidth: 165, padding: '5px 8px', fontWeight: 600 }}
+            style={{ width: 'auto', minWidth: 175, padding: '5px 8px', fontWeight: 600 }}
             value={symbol}
             onChange={(e) => onUpdatePreferences({ selectedAnalysisSymbol: e.target.value })}
             aria-label="Select stock for analysis"
@@ -226,7 +337,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
         <div className="demo-callout" role="status">
           <AlertTriangle size={15} style={{ flexShrink: 0 }} />
           <span>
-            <strong>DEMO DATA ACTIVE:</strong> Price, candles, support/resistance, signals, and playbooks for {symbol} are calculated from synthetic DEMO bars.
+            <strong>DEMO DATA ACTIVE:</strong> Price, candles, support/resistance lines, signal markers, risk sizing, and playbooks for {symbol} are calculated from synthetic DEMO bars.
           </span>
         </div>
       ) : null}
@@ -238,6 +349,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <h2 style={{ margin: 0, fontSize: 20, letterSpacing: '-0.02em' }}>{symbol}</h2>
               <StatusBadge label={freshness} tone={freshnessToTone(freshness)} />
+              <StatusBadge label={`TF: ${preferences.defaultTimeframe}`} tone="info" />
               {stockMeta?.isFno ? <StatusBadge label="NSE F&O" tone="info" /> : null}
               {sectorMeta ? <StatusBadge label={sectorMeta.name} tone="neutral" /> : null}
             </div>
@@ -276,12 +388,13 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
         </div>
       </Card>
 
-      {/* Interactive Chart (Maintains consistent selected stock & timeframe) */}
+      {/* Expandable Interactive Chart with S/R Lines, Signal Markers, Drawings & Indicator Settings */}
       <MarketChartPanel
         symbol={symbol}
         availableSymbols={allStockSymbols}
         timeframe={preferences.defaultTimeframe}
         enabledIndicators={preferences.enabledIndicators}
+        indicatorSettings={preferences.indicatorSettings}
         candlesData={candlesData}
         loading={loading}
         error={error}
@@ -289,6 +402,15 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
         onChangeSymbol={(sym) => onUpdatePreferences({ selectedAnalysisSymbol: sym })}
         onChangeTimeframe={(tf: Timeframe) => onUpdatePreferences({ defaultTimeframe: tf })}
         onToggleIndicator={handleToggleIndicator}
+        onUpdateIndicatorSettings={(next: IndicatorSettings) =>
+          onUpdatePreferences({ indicatorSettings: next })
+        }
+        supportResistanceLevels={srLevels}
+        signalMarkers={signalMarkers}
+        drawings={drawings}
+        onAddDrawing={handleAddDrawing}
+        onDeleteDrawing={handleDeleteDrawing}
+        showAnalysisTools
       />
 
       {/* Technical Indicators + Support & Resistance */}
@@ -359,7 +481,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
 
         <Card
           title="Support & Resistance Map"
-          subtitle="Classic Floor Pivots + recent 60-bar structural swing highs/lows."
+          subtitle="Classic Floor Pivots + recent 60-bar structural swing highs/lows (toggle 'S/R Lines' on chart above)."
         >
           {srLevels.length === 0 ? (
             <EmptyState
@@ -397,11 +519,11 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
         </Card>
       </div>
 
-      {/* Trading Signals & Stock-Level Strategy Playbook */}
+      {/* Trading Signals & Stock-Level Playbook */}
       <div className="grid-auto-2">
         <Card
-          title="Rule-Based Signal Check"
-          subtitle="Honest multi-factor confirmation status. Full 11-strategy scoring engine launches in Phase 4."
+          title="Rule-Based Trading Signals"
+          subtitle="Transparent multi-factor check. Full 11-strategy scoring & rejection engine launches in Phase 4."
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {quickSignals.map((sig) => (
@@ -426,8 +548,8 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
         </Card>
 
         <Card
-          title="Stock Strategy Playbook"
-          subtitle="Never issues a trade recommendation unless all underlying rules are satisfied."
+          title="Stock-Level Strategy Playbook"
+          subtitle="Never issues a trade recommendation when underlying conditions are not satisfied."
           headerRight={
             <div style={{ display: 'flex', gap: 4 }}>
               {(['SCALPING', 'INTRADAY', 'SWING'] as StockPlaybookSection['horizon'][]).map((h) => (
@@ -477,7 +599,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
               {activePlaybook.status === 'READY' && activePlaybook.stopLoss !== null ? (
                 <div>
                   <div className="kv-row">
-                    <span className="kv-label">Reference Entry Zone</span>
+                    <span className="kv-label">Entry Zone</span>
                     <span className="kv-value mono">{activePlaybook.entryZone}</span>
                   </div>
                   <div className="kv-row">
@@ -509,6 +631,117 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
               ) : null}
             </div>
           ) : null}
+        </Card>
+      </div>
+
+      {/* Risk/Reward Position Calculator + News & Events Panel */}
+      <div className="grid-auto-2">
+        <Card
+          title="Risk / Reward & Position Sizing"
+          subtitle={`Auto-calibrated to the active ${activeHorizon} playbook stop-loss and targets.`}
+          headerRight={<Calculator size={15} style={{ color: 'var(--text-muted)' }} />}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 500, marginBottom: 4 }}>
+                  Account Capital (₹)
+                </label>
+                <input
+                  className="input mono"
+                  type="number"
+                  min={1000}
+                  step={1000}
+                  value={capitalStr}
+                  onChange={(e) => setCapitalStr(e.target.value)}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 500, marginBottom: 4 }}>
+                  Risk Per Trade (%)
+                </label>
+                <input
+                  className="input mono"
+                  type="number"
+                  min={0.1}
+                  max={5}
+                  step={0.1}
+                  value={riskPctStr}
+                  onChange={(e) => setRiskPctStr(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {riskPlan.valid ? (
+              <div>
+                <div className="kv-row">
+                  <span className="kv-label">Max Rupee Risk Allowed</span>
+                  <span className="kv-value mono text-down">₹{riskPlan.maxRiskRs.toLocaleString('en-IN')}</span>
+                </div>
+                <div className="kv-row">
+                  <span className="kv-label">Risk Per Share (|Entry − SL|)</span>
+                  <span className="kv-value mono">₹{riskPlan.riskPerShare?.toFixed(2)}</span>
+                </div>
+                <div className="kv-row">
+                  <span className="kv-label">Recommended Quantity</span>
+                  <span className="kv-value mono"><strong>{riskPlan.qty} shares</strong></span>
+                </div>
+                <div className="kv-row">
+                  <span className="kv-label">Capital Required (Cash 1x)</span>
+                  <span className="kv-value mono">₹{riskPlan.capitalRequired.toLocaleString('en-IN')}</span>
+                </div>
+                <div className="kv-row">
+                  <span className="kv-label">Projected Gross Profit (T1 / T2 / T3)</span>
+                  <span className="kv-value mono text-up">
+                    +₹{riskPlan.t1Profit.toLocaleString('en-IN')} / +₹{riskPlan.t2Profit.toLocaleString('en-IN')} / +₹
+                    {riskPlan.t3Profit.toLocaleString('en-IN')}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="disclaimer-strip">
+                <span>
+                  Position sizing activates only when the selected <strong>{activeHorizon}</strong> playbook satisfies all entry rules (no trade sizing on unmet setups).
+                </span>
+              </div>
+            )}
+          </div>
+        </Card>
+
+        <Card
+          title="News & Corporate Events"
+          subtitle="Verified headlines and corporate results connect in Phase 8 — never fabricated."
+          headerRight={<StatusBadge label="Phase 8 Feed" tone="neutral" />}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, color: 'var(--text-secondary)', fontSize: 12.5 }}>
+              <Newspaper size={16} style={{ flexShrink: 0, marginTop: 2, color: 'var(--text-muted)' }} />
+              <span>
+                No live news feed is attached yet for <strong>{symbol}</strong>. To avoid fabricated market news, official RSS/exchange headlines and corporate event calendars will be wired in <strong>Phase 8 (News &amp; Events)</strong>.
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
+              <a
+                className="btn btn-sm"
+                href={`https://www.nseindia.com/get-quotes/equity?symbol=${encodeURIComponent(symbol)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ textDecoration: 'none' }}
+              >
+                NSE Quote &amp; Filings <ExternalLink size={12} />
+              </a>
+              <a
+                className="btn btn-sm"
+                href={`https://www.bseindia.com/stock-share-price/`}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ textDecoration: 'none' }}
+              >
+                BSE Corporate Events <ExternalLink size={12} />
+              </a>
+            </div>
+          </div>
         </Card>
       </div>
 

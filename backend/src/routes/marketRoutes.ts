@@ -3,6 +3,7 @@ import { cacheService } from '../services/cacheService';
 import { buildHeatmapSnapshot } from '../services/heatmapService';
 import { buildMarketOverview, fetchOfficialNseFiiDii } from '../services/marketOverviewService';
 import { providerRegistry } from '../services/providers/ProviderRegistry';
+import { buildScannerDataset } from '../services/scannerService';
 
 export const marketRouter = Router();
 
@@ -140,6 +141,33 @@ marketRouter.get('/heatmap', async (req: Request, res: Response, next: NextFunct
     const heatmap = await buildHeatmapSnapshot(provider);
     cacheService.set(cacheKey, heatmap, 25);
     res.json({ ok: true, cached: false, data: heatmap });
+  } catch (error) {
+    next(error);
+  }
+});
+
+marketRouter.get('/scanner', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const timeframe = typeof req.query.timeframe === 'string' ? req.query.timeframe : '5m';
+    const providerId = typeof req.query.provider === 'string' ? req.query.provider : undefined;
+    const rawSymbols = typeof req.query.symbols === 'string' ? req.query.symbols : '';
+    const symbols = rawSymbols
+      .split(',')
+      .map((s) => decodeURIComponent(s).trim())
+      .filter(Boolean)
+      .slice(0, 35);
+
+    const provider = providerRegistry.getProvider(providerId);
+    const cacheKey = `scanner:${provider.id}:${timeframe}:${symbols.join(',') || 'default'}`;
+    const cached = cacheService.get(cacheKey);
+    if (cached) {
+      res.json({ ok: true, cached: true, cachedAt: cached.cachedAt, data: cached.data });
+      return;
+    }
+
+    const dataset = await buildScannerDataset(provider, timeframe, symbols.length > 0 ? symbols : undefined);
+    cacheService.set(cacheKey, dataset, 30);
+    res.json({ ok: true, cached: false, data: dataset });
   } catch (error) {
     next(error);
   }

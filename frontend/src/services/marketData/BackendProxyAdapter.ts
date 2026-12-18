@@ -6,6 +6,7 @@ import {
   MarketOverviewData,
   NormalizedQuote,
   ProviderHealth,
+  ScannerDatasetResponse,
   Timeframe,
 } from '../../types/market';
 import { IMarketDataAdapter } from './MarketDataAdapter';
@@ -129,6 +130,24 @@ export class BackendProxyAdapter implements IMarketDataAdapter {
     const query = providerOverride ? `?provider=${encodeURIComponent(providerOverride)}` : '';
     const res = await this.fetchJson<{ ok: boolean; cached?: boolean; data: HeatmapSnapshot }>(
       `/api/market/heatmap${query}`
+    );
+    return {
+      ...res.data,
+      freshness: res.cached && res.data.available ? 'CACHED' : res.data.freshness,
+    };
+  }
+
+  public async getScannerDataset(
+    timeframe: Timeframe,
+    symbols?: string[],
+    providerOverride?: string
+  ): Promise<ScannerDatasetResponse> {
+    const params = new URLSearchParams({ timeframe });
+    if (symbols && symbols.length > 0) params.set('symbols', symbols.join(','));
+    if (providerOverride) params.set('provider', providerOverride);
+
+    const res = await this.fetchJson<{ ok: boolean; cached?: boolean; data: ScannerDatasetResponse }>(
+      `/api/market/scanner?${params.toString()}`
     );
     return {
       ...res.data,

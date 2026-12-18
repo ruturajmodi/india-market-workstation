@@ -1,8 +1,11 @@
 import {
+  ChartDrawingLine,
   FiiDiiDayEntry,
   HeatmapViewMode,
   IndexCardConfig,
   IndicatorId,
+  IndicatorSettings,
+  SavedCustomScan,
   Timeframe,
   TopMoverPanelConfig,
 } from './market';
@@ -19,6 +22,7 @@ export interface UserPreferences {
   activeChartSymbol: string;
   selectedAnalysisSymbol: string;
   enabledIndicators: IndicatorId[];
+  indicatorSettings: IndicatorSettings;
   heatmapViewMode: HeatmapViewMode;
   topMoverPanels: TopMoverPanelConfig[];
   demoModeEnabled: boolean;
@@ -42,6 +46,8 @@ export interface StorageBackupPayload {
     watchlists: WatchlistRecord[];
     indexCards?: IndexCardConfig[];
     fiiDiiEntries?: FiiDiiDayEntry[];
+    chartDrawings?: ChartDrawingLine[];
+    customScans?: SavedCustomScan[];
     paperTrades: Record<string, unknown>[];
     paperPositions: Record<string, unknown>[];
     tradeJournal: Record<string, unknown>[];

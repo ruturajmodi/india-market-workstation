@@ -1,4 +1,4 @@
-import { APP_CONFIG, DEFAULT_TOP_MOVER_PANELS } from '../../config/appConfig';
+import { APP_CONFIG, DEFAULT_INDICATOR_SETTINGS, DEFAULT_TOP_MOVER_PANELS } from '../../config/appConfig';
 import { UserPreferences } from '../../types/preferences';
 
 const PREFS_KEY = 'imw_user_preferences_v1';
@@ -12,6 +12,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   activeChartSymbol: 'NIFTY 50',
   selectedAnalysisSymbol: 'RELIANCE',
   enabledIndicators: ['VWAP', 'EMA8', 'EMA13', 'VOLUME'],
+  indicatorSettings: { ...DEFAULT_INDICATOR_SETTINGS },
   heatmapViewMode: 'treemap',
   topMoverPanels: DEFAULT_TOP_MOVER_PANELS.map((p) => ({ ...p })),
   demoModeEnabled: false,
@@ -31,6 +32,10 @@ export const localStorageService = {
         enabledIndicators: Array.isArray(parsed.enabledIndicators)
           ? parsed.enabledIndicators
           : DEFAULT_PREFERENCES.enabledIndicators,
+        indicatorSettings: {
+          ...DEFAULT_INDICATOR_SETTINGS,
+          ...(parsed.indicatorSettings || {}),
+        },
         topMoverPanels:
           Array.isArray(parsed.topMoverPanels) && parsed.topMoverPanels.length > 0
             ? parsed.topMoverPanels
@@ -47,6 +52,10 @@ export const localStorageService = {
     const merged: UserPreferences = {
       ...current,
       ...next,
+      indicatorSettings: {
+        ...current.indicatorSettings,
+        ...(next.indicatorSettings || {}),
+      },
     };
     if (!merged.liveBrokerAuthorized) {
       merged.tradingMode = 'PAPER';

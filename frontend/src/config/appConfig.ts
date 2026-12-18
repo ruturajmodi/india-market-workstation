@@ -1,15 +1,22 @@
-import { IndexCardConfig, IndicatorMeta, Timeframe, TopMoverPanelConfig } from '../types/market';
+import {
+  IndexCardConfig,
+  IndicatorMeta,
+  IndicatorSettings,
+  ScannerFilterMeta,
+  Timeframe,
+  TopMoverPanelConfig,
+} from '../types/market';
 import { NavItem } from '../types/navigation';
 
 export const APP_CONFIG = {
   appName: 'India Market Workstation',
   shortName: 'Market Desk',
-  version: '0.3.0-phase2',
-  currentPhase: 2,
+  version: '0.4.0-phase3',
+  currentPhase: 3,
   timezone: 'Asia/Kolkata',
   dateFormat: 'DD-MM-YYYY',
   defaultApiBaseUrl: (import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000').replace(/\/$/, ''),
-  requestTimeoutMs: 8000,
+  requestTimeoutMs: 12000,
   maxRetryAttempts: 2,
   clientCacheTtlMs: 10000,
   healthPollIntervalMs: 30000,
@@ -20,6 +27,15 @@ export const APP_CONFIG = {
   },
   supportedTimeframes: ['1m', '3m', '5m', '15m', '30m', '1h', '4h', '1D', '1W', '1M'] as Timeframe[],
 } as const;
+
+export const DEFAULT_INDICATOR_SETTINGS: IndicatorSettings = {
+  rsiPeriod: 14,
+  supertrendAtrPeriod: 10,
+  supertrendMultiplier: 3,
+  bbPeriod: 20,
+  bbStdDev: 2,
+  atrPeriod: 14,
+};
 
 export const DEFAULT_INDEX_CARDS: IndexCardConfig[] = [
   { id: 'idx-nifty50', symbol: 'NIFTY 50', label: 'NIFTY 50', exchange: 'NSE', order: 0 },
@@ -68,12 +84,41 @@ export const INDICATOR_CATALOG: IndicatorMeta[] = [
   { id: 'EMA20', label: 'EMA 20', shortLabel: 'EMA 20', placement: 'overlay', color: '#0d9488', description: '20-period Exponential Moving Average' },
   { id: 'EMA50', label: 'EMA 50', shortLabel: 'EMA 50', placement: 'overlay', color: '#d97706', description: '50-period Exponential Moving Average' },
   { id: 'EMA200', label: 'EMA 200', shortLabel: 'EMA 200', placement: 'overlay', color: '#475569', description: '200-period Exponential Moving Average' },
-  { id: 'SUPERTREND', label: 'Supertrend (10, 3)', shortLabel: 'Supertrend', placement: 'overlay', color: '#15803d', description: 'ATR(10) x 3 trend following overlay' },
-  { id: 'BB', label: 'Bollinger Bands (20, 2)', shortLabel: 'BB (20,2)', placement: 'overlay', color: '#6366f1', description: '20 SMA +/- 2 Standard Deviations' },
+  { id: 'SUPERTREND', label: 'Supertrend', shortLabel: 'Supertrend', placement: 'overlay', color: '#15803d', description: 'ATR x Multiplier trend following overlay' },
+  { id: 'BB', label: 'Bollinger Bands', shortLabel: 'BB', placement: 'overlay', color: '#6366f1', description: 'SMA +/- Standard Deviation envelope' },
   { id: 'VOLUME', label: 'Volume', shortLabel: 'Volume', placement: 'overlay', color: '#64748b', description: 'Candle trading volume histogram' },
-  { id: 'RSI', label: 'RSI (14)', shortLabel: 'RSI 14', placement: 'oscillator', color: '#9333ea', description: 'Wilder 14-period Relative Strength Index' },
+  { id: 'RSI', label: 'RSI', shortLabel: 'RSI', placement: 'oscillator', color: '#9333ea', description: 'Wilder Relative Strength Index' },
   { id: 'MACD', label: 'MACD (12, 26, 9)', shortLabel: 'MACD', placement: 'oscillator', color: '#2563eb', description: 'Moving Average Convergence Divergence' },
-  { id: 'ATR', label: 'ATR (14)', shortLabel: 'ATR 14', placement: 'oscillator', color: '#b45309', description: '14-period Average True Range volatility' },
+  { id: 'ATR', label: 'ATR', shortLabel: 'ATR', placement: 'oscillator', color: '#b45309', description: 'Wilder Average True Range volatility' },
+];
+
+export const SCANNER_FILTER_CATALOG: ScannerFilterMeta[] = [
+  // VWAP
+  { id: 'PRICE_ABOVE_VWAP', label: 'Price Above VWAP', category: 'VWAP', bias: 'BULLISH', description: 'Latest close is trading above IST session VWAP.' },
+  { id: 'PRICE_BELOW_VWAP', label: 'Price Below VWAP', category: 'VWAP', bias: 'BEARISH', description: 'Latest close is trading below IST session VWAP.' },
+  { id: 'PULLBACK_TO_VWAP', label: 'Pullback to VWAP', category: 'VWAP', bias: 'NEUTRAL', description: 'Price pulled back within 0.35% of session VWAP or wicked into VWAP.' },
+  // EMA
+  { id: 'EMA_8_13_BULL', label: 'EMA 8/13 Bullish Cross', category: 'EMA', bias: 'BULLISH', description: 'EMA 8 crossed above EMA 13 within the last 3 bars or freshly aligned.' },
+  { id: 'EMA_8_13_BEAR', label: 'EMA 8/13 Bearish Cross', category: 'EMA', bias: 'BEARISH', description: 'EMA 8 crossed below EMA 13 within the last 3 bars or freshly aligned.' },
+  { id: 'EMA_20_50_CROSS', label: 'EMA 20/50 Crossover', category: 'EMA', bias: 'NEUTRAL', description: 'Recent bullish or bearish EMA 20 / EMA 50 crossover within last 5 bars.' },
+  { id: 'EMA_REJECTION', label: 'EMA Rejection', category: 'EMA', bias: 'NEUTRAL', description: 'Candle wicked into EMA 8/13/20 and rejected strongly back in trend direction.' },
+  // ORB
+  { id: 'ORB_BREAKOUT', label: 'ORB Breakout', category: 'ORB', bias: 'BULLISH', description: 'Price closed above the Opening Range High (ORH).' },
+  { id: 'ORB_BREAKDOWN', label: 'ORB Breakdown', category: 'ORB', bias: 'BEARISH', description: 'Price closed below the Opening Range Low (ORL).' },
+  // Volume
+  { id: 'VOLUME_EXPANSION', label: 'Volume Expansion', category: 'VOLUME', bias: 'NEUTRAL', description: 'Latest bar volume exceeds 1.4x of the trailing 20-bar average.' },
+  { id: 'UNUSUAL_VOLUME', label: 'Unusual Volume', category: 'VOLUME', bias: 'NEUTRAL', description: 'Daily traded volume exceeds 1.5x of baseline average daily volume.' },
+  // Momentum & RS
+  { id: 'RSI_STRENGTH', label: 'RSI Strength (>= 60)', category: 'MOMENTUM', bias: 'BULLISH', description: 'Wilder RSI(14) >= 60 showing sustained buying momentum.' },
+  { id: 'RSI_WEAKNESS', label: 'RSI Weakness (<= 40)', category: 'MOMENTUM', bias: 'BEARISH', description: 'Wilder RSI(14) <= 40 showing sustained selling pressure.' },
+  { id: 'RELATIVE_STRENGTH', label: 'Relative Strength', category: 'MOMENTUM', bias: 'BULLISH', description: 'Outperforming NIFTY 50 benchmark by at least +0.75%.' },
+  { id: 'RELATIVE_WEAKNESS', label: 'Relative Weakness', category: 'MOMENTUM', bias: 'BEARISH', description: 'Underperforming NIFTY 50 benchmark by at least -0.75%.' },
+  // Structure
+  { id: 'RESISTANCE_BREAKOUT', label: 'Resistance Breakout', category: 'STRUCTURE', bias: 'BULLISH', description: 'Latest close broke above prior 20-bar structural resistance high.' },
+  { id: 'SUPPORT_BREAKOUT', label: 'Support Breakdown', category: 'STRUCTURE', bias: 'BEARISH', description: 'Latest close broke below prior 20-bar structural support low.' },
+  // Candlesticks
+  { id: 'BULLISH_CANDLESTICK', label: 'Bullish Candlestick', category: 'CANDLESTICK', bias: 'BULLISH', description: 'Bullish Engulfing, Hammer / Pin Bar, or Strong Bullish Marubozu.' },
+  { id: 'BEARISH_CANDLESTICK', label: 'Bearish Candlestick', category: 'CANDLESTICK', bias: 'BEARISH', description: 'Bearish Engulfing, Shooting Star, or Strong Bearish Marubozu.' },
 ];
 
 export const NAVIGATION_ITEMS: NavItem[] = [
@@ -105,14 +150,15 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     label: 'Stock Scanner',
     shortLabel: 'Scanner',
     phase: 3,
-    description: 'Multi-factor VWAP, EMA 8/13, ORB, volume expansion and relative strength scanner.',
+    description: 'Multi-factor VWAP, EMA 8/13, ORB, volume expansion, candlestick and custom scanner.',
+    mobilePrimary: true,
   },
   {
     id: 'analysis',
     label: 'Stock Analysis',
     shortLabel: 'Analysis',
-    phase: 2,
-    description: 'Dedicated symbol workstation with multi-timeframe charts, S/R and scalping/intraday/swing playbooks.',
+    phase: 3,
+    description: 'Dedicated symbol workstation with S/R overlays, drawings, risk/reward and playbooks.',
   },
   {
     id: 'signals',
@@ -120,7 +166,6 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     shortLabel: 'Signals',
     phase: 4,
     description: 'Rule-based multi-strategy signal engine with transparent quality scoring and rejection logs.',
-    mobilePrimary: true,
   },
   {
     id: 'positions',

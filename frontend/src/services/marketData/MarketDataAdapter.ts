@@ -5,6 +5,7 @@ import {
   MarketOverviewData,
   NormalizedQuote,
   ProviderHealth,
+  ScannerDatasetResponse,
   Timeframe,
 } from '../../types/market';
 
@@ -20,6 +21,11 @@ export interface IMarketDataAdapter {
   ): Promise<CandlesResponse>;
   getMarketOverview(providerOverride?: string): Promise<MarketOverviewData>;
   getHeatmapSnapshot(providerOverride?: string): Promise<HeatmapSnapshot>;
+  getScannerDataset(
+    timeframe: Timeframe,
+    symbols?: string[],
+    providerOverride?: string
+  ): Promise<ScannerDatasetResponse>;
   getFiiDii(): Promise<FiiDiiDataset>;
   getProviderHealth(): Promise<ProviderHealth[]>;
 }
