@@ -11,6 +11,9 @@ export interface NormalizedQuote {
   low: number;
   previousClose: number;
   volume: number;
+  yearHigh?: number;
+  yearLow?: number;
+  sparkline?: number[];
   timestamp: string;
   provider: string;
   freshness: DataFreshness;
@@ -18,7 +21,7 @@ export interface NormalizedQuote {
 }
 
 export interface NormalizedCandle {
-  time: number; // Unix seconds
+  time: number; // Unix seconds (UTC)
   open: number;
   high: number;
   low: number;
@@ -43,6 +46,7 @@ export interface IBackendMarketProvider {
   isConfigured(): boolean;
   getHealth(): ProviderHealthStatus;
   getQuote(symbol: string): Promise<NormalizedQuote>;
+  getBatchQuotes(symbols: string[]): Promise<Record<string, NormalizedQuote | null>>;
   getCandles(symbol: string, timeframe: string): Promise<{
     candles: NormalizedCandle[];
     freshness: DataFreshness;

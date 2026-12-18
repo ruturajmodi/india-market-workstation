@@ -4,6 +4,29 @@ export type ExchangeCode = 'NSE' | 'BSE' | 'MCX' | 'GLOBAL';
 
 export type Timeframe = '1m' | '3m' | '5m' | '15m' | '30m' | '1h' | '4h' | '1D' | '1W' | '1M';
 
+export type IndicatorId =
+  | 'VWAP'
+  | 'EMA8'
+  | 'EMA13'
+  | 'EMA20'
+  | 'EMA50'
+  | 'EMA200'
+  | 'RSI'
+  | 'MACD'
+  | 'SUPERTREND'
+  | 'BB'
+  | 'VOLUME'
+  | 'ATR';
+
+export interface IndicatorMeta {
+  id: IndicatorId;
+  label: string;
+  shortLabel: string;
+  placement: 'overlay' | 'oscillator';
+  color: string;
+  description: string;
+}
+
 export type MarketSessionCode =
   | 'PRE_OPEN'
   | 'OPEN'
@@ -22,6 +45,14 @@ export interface MarketSessionInfo {
   detail: string;
 }
 
+export interface IndexCardConfig {
+  id: string;
+  symbol: string;
+  label: string;
+  exchange: ExchangeCode;
+  order: number;
+}
+
 export interface NormalizedQuote {
   symbol: string;
   exchange: ExchangeCode;
@@ -33,6 +64,9 @@ export interface NormalizedQuote {
   low: number;
   previousClose: number;
   volume: number;
+  yearHigh?: number;
+  yearLow?: number;
+  sparkline?: number[];
   timestamp: string;
   provider: string;
   freshness: DataFreshness;
@@ -55,6 +89,74 @@ export interface CandlesResponse {
   freshness: DataFreshness;
   provider: string;
   lastUpdated: string;
+}
+
+export type FiiDiiSourceType = 'OFFICIAL_NSE' | 'MANUAL_VERIFIED' | 'ESTIMATE' | 'DEMO' | 'UNAVAILABLE';
+
+export interface FiiDiiDayEntry {
+  id: string; // YYYY-MM-DD
+  date: string; // DD-MM-YYYY
+  fiiBuyCr: number;
+  fiiSellCr: number;
+  fiiNetCr: number;
+  diiBuyCr: number;
+  diiSellCr: number;
+  diiNetCr: number;
+  source: FiiDiiSourceType;
+  note?: string;
+}
+
+export interface FiiDiiDataset {
+  available: boolean;
+  source: FiiDiiSourceType;
+  note: string;
+  lastUpdated: string;
+  entries: FiiDiiDayEntry[];
+}
+
+export interface SectorPerformanceItem {
+  symbol: string;
+  lastPrice: number;
+  change: number;
+  changePercent: number;
+}
+
+export interface MajorMovementItem {
+  symbol: string;
+  lastPrice: number;
+  changePercent: number;
+  volume: number;
+}
+
+export interface MarketOverviewData {
+  available: boolean;
+  freshness: DataFreshness;
+  provider: string;
+  lastUpdated: string;
+  breadth: {
+    advances: number;
+    declines: number;
+    unchanged: number;
+    adRatio: number;
+    sampleUniverse: string;
+  };
+  extremes: {
+    high52wCount: number | null;
+    low52wCount: number | null;
+    intradayNewHighs: number;
+    intradayNewLows: number;
+  };
+  totalMarketVolume: number;
+  sectors: SectorPerformanceItem[];
+  majorMovements: MajorMovementItem[];
+}
+
+export interface CommentaryItem {
+  id: string;
+  category: 'TREND' | 'SECTOR' | 'BREADTH' | 'VOLATILITY' | 'FLOWS' | 'MOMENTUM';
+  bias: 'BULLISH' | 'BEARISH' | 'NEUTRAL' | 'CAUTION';
+  headline: string;
+  evidence: string;
 }
 
 export interface ProviderHealth {

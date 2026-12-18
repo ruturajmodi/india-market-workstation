@@ -1,23 +1,24 @@
-# Phase 0 Architecture Specification
+# Workstation Architecture (Phase 0 + Phase 1)
 
 ## 1. Frontend / Backend Separation
-- **Frontend (`frontend/`)**: Static SPA + PWA built with React 18, Vite 5, and TypeScript 5. Deployable to GitHub Pages or any static HTTPS host. Contains zero secrets.
-- **Backend (`backend/`)**: Lightweight Express + TypeScript Node.js service. Handles broker authentication, server-side API keys, response normalization, TTL caching (`node-cache`), CORS allowlisting, and rate limiting (`express-rate-limit`).
+- **Frontend (`frontend/`)**: React 18 + Vite 5 + TypeScript 5 PWA. Contains zero API secrets.
+- **Backend (`backend/`)**: Express + TypeScript Node.js proxy with `helmet`, `cors`, `express-rate-limit`, and `node-cache`.
 
-## 2. Market Data Adapter Layer
-- `IMarketDataAdapter` defines normalized contracts (`NormalizedQuote`, `CandlesResponse`, `ProviderHealth`).
-- Every payload carries an explicit `DataFreshness` stamp: `LIVE | DELAYED | CACHED | DEMO | UNAVAILABLE`.
-- `MarketDataManager` coordinates active source switching (`upstox` / `yahoo`), client short-TTL caching, bounded retries with backoff, client rate protection, and offline withholding.
+## 2. Backend Market Data Endpoints (Phase 1)
+- `GET /api/health` — Backend status, cache statistics, and provider configuration health.
+- `GET /api/market/providers` — Provider availability & freshness capabilities.
+- `GET /api/market/quote/:symbol?provider=` — Single normalized quote.
+- `GET /api/market/quotes?symbols=A,B,C&provider=` — Batch normalized quotes with sparklines where available.
+- `GET /api/market/candles/:symbol?timeframe=5m&provider=` — OHLCV candles across 10 timeframes (`1m` to `1M`).
+- `GET /api/market/overview?provider=` — Market breadth, extremes, volume, sectoral performance, and major moves.
+- `GET /api/market/fii-dii` — Official NSE provisional cash FII/DII endpoint with honest `UNAVAILABLE` fallback.
 
-## 3. Persistence Layer
-- **IndexedDB (`india_market_workstation_db`, v1)**: Primary local store for `watchlists`, `paperTrades`, `paperPositions`, `tradeJournal`, `alerts`, `marketCache`, and `appMeta`. Includes JSON backup export & restore.
-- **LocalStorage (`imw_user_preferences_v1`)**: Strictly limited to lightweight UI preferences (`theme`, `sidebarCollapsed`, `activeProvider`, `apiBaseUrlOverride`, `defaultTimeframe`, `tradingMode`).
+## 3. Pure Quantitative & Intelligence Modules (`frontend/src/utils/`)
+- `indicators.ts`: Pure deterministic implementations of IST session-resetting VWAP, EMA (8/13/20/50/200), Wilder RSI(14), MACD(12,26,9), Wilder ATR(14), Supertrend(10,3), and Bollinger Bands(20,2).
+- `marketCommentary.ts`: Deterministic rule-based market commentary derived exclusively from loaded market metrics.
+- `demoMarketData.ts`: Opt-in synthetic dataset strictly tagged `DEMO` for UI/calculation testing without live broker credentials.
 
-## 4. Indian Market Session & Timezone Engine
-- All date/time displays normalize to `Asia/Kolkata` (IST) and `DD-MM-YYYY`.
-- Session state machine distinguishes `PRE_OPEN` (09:00–09:15 IST), `OPEN` (09:15–15:30 IST), `CLOSING` (15:30–16:00 IST), `CLOSED`, `WEEKEND`, and configurable `HOLIDAY` dates.
-
-## 5. PWA Strategy
-- Managed via `vite-plugin-pwa` with `registerType: 'prompt'`.
-- App shell assets precached for instant startup and offline shell availability.
-- `/api/*` endpoints strictly set to `NetworkOnly` in Workbox so stale market quotes are never served silently offline.
+## 4. Persistence Schema (`india_market_workstation_db`, v2)
+- Additive v1 -> v2 IndexedDB migration preserves all existing user records and adds:
+  - `indexCards`: Customizable/reordered index watchbar cards.
+  - `fiiDiiEntries`: User-verified official EOD FII/DII cash records.

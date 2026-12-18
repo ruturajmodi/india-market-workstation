@@ -1,4 +1,4 @@
-import { Timeframe } from './market';
+import { FiiDiiDayEntry, IndexCardConfig, IndicatorId, Timeframe } from './market';
 
 export type ThemeMode = 'light' | 'dark';
 export type TradingMode = 'PAPER' | 'LIVE';
@@ -9,6 +9,9 @@ export interface UserPreferences {
   activeProvider: 'upstox' | 'yahoo';
   apiBaseUrlOverride: string;
   defaultTimeframe: Timeframe;
+  activeChartSymbol: string;
+  enabledIndicators: IndicatorId[];
+  demoModeEnabled: boolean;
   tradingMode: TradingMode;
   liveBrokerAuthorized: boolean;
 }
@@ -27,6 +30,8 @@ export interface StorageBackupPayload {
   preferences: UserPreferences;
   stores: {
     watchlists: WatchlistRecord[];
+    indexCards?: IndexCardConfig[];
+    fiiDiiEntries?: FiiDiiDayEntry[];
     paperTrades: Record<string, unknown>[];
     paperPositions: Record<string, unknown>[];
     tradeJournal: Record<string, unknown>[];

@@ -1,5 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { cacheService } from '../services/cacheService';
+import { buildMarketOverview, fetchOfficialNseFiiDii } from '../services/marketOverviewService';
 import { providerRegistry } from '../services/providers/ProviderRegistry';
 
 export const marketRouter = Router();
@@ -10,6 +11,38 @@ marketRouter.get('/providers', (_req: Request, res: Response) => {
     providers: providerRegistry.listHealth(),
     timestamp: new Date().toISOString(),
   });
+});
+
+marketRouter.get('/quotes', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const rawSymbols = typeof req.query.symbols === 'string' ? req.query.symbols : '';
+    const symbols = rawSymbols
+      .split(',')
+      .map((s) => decodeURIComponent(s).trim())
+      .filter(Boolean)
+      .slice(0, 30);
+
+    if (symbols.length === 0) {
+      res.status(400).json({ ok: false, error: 'INVALID_REQUEST', message: 'Provide symbols query parameter.' });
+      return;
+    }
+
+    const providerId = typeof req.query.provider === 'string' ? req.query.provider : undefined;
+    const provider = providerRegistry.getProvider(providerId);
+    const cacheKey = `quotes:${provider.id}:${symbols.join(',')}`;
+    const cached = cacheService.get(cacheKey);
+
+    if (cached) {
+      res.json({ ok: true, cached: true, cachedAt: cached.cachedAt, data: cached.data });
+      return;
+    }
+
+    const quotes = await provider.getBatchQuotes(symbols);
+    cacheService.set(cacheKey, quotes);
+    res.json({ ok: true, cached: false, data: quotes });
+  } catch (error) {
+    next(error);
+  }
 });
 
 marketRouter.get('/quote/:symbol', async (req: Request, res: Response, next: NextFunction) => {
@@ -68,6 +101,42 @@ marketRouter.get('/candles/:symbol', async (req: Request, res: Response, next: N
       cached: false,
       data: result,
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+marketRouter.get('/overview', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const providerId = typeof req.query.provider === 'string' ? req.query.provider : undefined;
+    const provider = providerRegistry.getProvider(providerId);
+    const cacheKey = `overview:${provider.id}`;
+    const cached = cacheService.get(cacheKey);
+    if (cached) {
+      res.json({ ok: true, cached: true, cachedAt: cached.cachedAt, data: cached.data });
+      return;
+    }
+
+    const overview = await buildMarketOverview(provider);
+    cacheService.set(cacheKey, overview, 30);
+    res.json({ ok: true, cached: false, data: overview });
+  } catch (error) {
+    next(error);
+  }
+});
+
+marketRouter.get('/fii-dii', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const cacheKey = 'fii-dii:nse';
+    const cached = cacheService.get(cacheKey);
+    if (cached) {
+      res.json({ ok: true, cached: true, cachedAt: cached.cachedAt, data: cached.data });
+      return;
+    }
+
+    const data = await fetchOfficialNseFiiDii();
+    cacheService.set(cacheKey, data, 300);
+    res.json({ ok: true, cached: false, data });
   } catch (error) {
     next(error);
   }

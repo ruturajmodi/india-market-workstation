@@ -1,5 +1,6 @@
 import React from 'react';
 import { Activity, Moon, RefreshCw, Sun } from 'lucide-react';
+import { APP_CONFIG } from '../../config/appConfig';
 import { ApiHealthSnapshot, MarketSessionInfo } from '../../types/market';
 import { ThemeMode, TradingMode } from '../../types/preferences';
 import { StatusBadge } from '../common/StatusBadge';
@@ -98,8 +99,8 @@ export const TopMarketBar: React.FC<TopMarketBarProps> = ({
           {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
         </button>
 
-        <span className="hide-mobile" title="Phase 0 workstation foundation">
-          <StatusBadge label="Phase 0" tone={healthTone === 'positive' ? 'positive' : 'neutral'} />
+        <span className="hide-mobile" title={`Phase ${APP_CONFIG.currentPhase} active`}>
+          <StatusBadge label={`Phase ${APP_CONFIG.currentPhase}`} tone={healthTone === 'positive' ? 'positive' : 'neutral'} />
         </span>
       </div>
     </header>

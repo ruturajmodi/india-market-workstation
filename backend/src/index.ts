@@ -28,7 +28,8 @@ app.use('/api', apiRateLimiter);
 app.get('/', (_req, res) => {
   res.json({
     service: 'India Market Intelligence & Trading Workstation Backend',
-    phase: 0,
+    version: '0.2.0',
+    phase: 1,
     healthEndpoint: '/api/health',
   });
 });

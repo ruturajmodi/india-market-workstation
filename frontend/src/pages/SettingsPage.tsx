@@ -1,14 +1,16 @@
 import React, { useRef, useState } from 'react';
-import { Download, RefreshCw, RotateCcw, Upload } from 'lucide-react';
+import { Activity, Download, FlaskConical, RefreshCw, RotateCcw, Upload } from 'lucide-react';
 import { APP_CONFIG } from '../config/appConfig';
 import { formatIstTimestamp } from '../config/marketHours';
 import { PwaLifecycleState } from '../hooks/usePwaLifecycle';
 import { indexedDbService } from '../services/storage';
-import { ApiHealthSnapshot, ProviderHealth, Timeframe } from '../types/market';
+import { ApiHealthSnapshot, MarketSessionInfo, ProviderHealth, Timeframe } from '../types/market';
+import { NavRouteId } from '../types/navigation';
 import { StorageBackupPayload, UserPreferences } from '../types/preferences';
 import { Card } from '../components/common/Card';
 import { DataTable, DataTableColumn } from '../components/common/DataTable';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { SystemDiagnosticsPage } from './SystemDiagnosticsPage';
 
 interface SettingsPageProps {
   preferences: UserPreferences;
@@ -17,7 +19,10 @@ interface SettingsPageProps {
   apiHealth: ApiHealthSnapshot;
   checkingHealth: boolean;
   onRefreshHealth: () => void;
+  sessionInfo: MarketSessionInfo;
+  isOnline: boolean;
   pwa: PwaLifecycleState;
+  onNavigate: (route: NavRouteId) => void;
 }
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
@@ -27,10 +32,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   apiHealth,
   checkingHealth,
   onRefreshHealth,
+  sessionInfo,
+  isOnline,
   pwa,
+  onNavigate,
 }) => {
   const [apiUrlInput, setApiUrlInput] = useState(preferences.apiBaseUrlOverride);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleSaveApiUrl = (e: React.FormEvent) => {
@@ -49,7 +58,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       a.download = `imw-backup-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      setBackupNotice(`Exported backup (${payload.stores.watchlists.length} watchlists + settings).`);
+      setBackupNotice(
+        `Exported backup (${payload.stores.watchlists.length} watchlists, ${
+          payload.stores.indexCards?.length ?? 0
+        } index cards, ${payload.stores.fiiDiiEntries?.length ?? 0} FII/DII logs).`
+      );
     } catch (err) {
       setBackupNotice(err instanceof Error ? err.message : 'Backup export failed.');
     }
@@ -89,7 +102,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     {
       key: 'freshnessCapability',
       header: 'Feed Type',
-      render: (p) => <StatusBadge label={p.freshnessCapability} tone={p.freshnessCapability === 'LIVE' ? 'info' : 'warning'} />,
+      render: (p) => (
+        <StatusBadge label={p.freshnessCapability} tone={p.freshnessCapability === 'LIVE' ? 'info' : 'warning'} />
+      ),
     },
     {
       key: 'lastSuccessfulUpdate',
@@ -104,180 +119,221 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   ];
 
   return (
-    <>
-      <div className="grid-auto-2">
-        <Card
-          title="Backend & Data Provider Configuration"
-          subtitle="API keys and broker tokens stay strictly on the Node.js backend — never in browser storage or GitHub."
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          className={`btn btn-sm ${!showDiagnostics ? 'btn-primary' : ''}`}
+          onClick={() => setShowDiagnostics(false)}
         >
-          <form onSubmit={handleSaveApiUrl} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div>
-              <label htmlFor="api-url" style={{ display: 'block', fontWeight: 500, marginBottom: 4 }}>
-                Backend API Base URL
-              </label>
-              <input
-                id="api-url"
-                className="input mono"
-                type="url"
-                placeholder={APP_CONFIG.defaultApiBaseUrl}
-                value={apiUrlInput}
-                onChange={(e) => setApiUrlInput(e.target.value)}
-              />
-              <small style={{ color: 'var(--text-muted)' }}>
-                Leave blank to use default build URL ({APP_CONFIG.defaultApiBaseUrl || 'not set'}).
-              </small>
-            </div>
-
-            <div>
-              <label htmlFor="provider-select" style={{ display: 'block', fontWeight: 500, marginBottom: 4 }}>
-                Preferred Market Data Provider
-              </label>
-              <select
-                id="provider-select"
-                className="select"
-                value={preferences.activeProvider}
-                onChange={(e) =>
-                  onUpdatePreferences({ activeProvider: e.target.value === 'yahoo' ? 'yahoo' : 'upstox' })
-                }
-              >
-                <option value="upstox">Upstox Official API v2 (Primary)</option>
-                <option value="yahoo">Yahoo Finance (Supplementary Delayed)</option>
-              </select>
-            </div>
-
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button type="submit" className="btn btn-primary">
-                Save Endpoint
-              </button>
-              <button type="button" className="btn" onClick={onRefreshHealth} disabled={checkingHealth}>
-                <RefreshCw size={14} />
-                Test Connection
-              </button>
-            </div>
-          </form>
-        </Card>
-
-        <Card
-          title="Workstation Preferences & Local Backup"
-          subtitle="Preferences are stored in LocalStorage; trades, watchlists, journal and alerts live in IndexedDB."
+          Configuration &amp; Backup
+        </button>
+        <button
+          type="button"
+          className={`btn btn-sm ${showDiagnostics ? 'btn-primary' : ''}`}
+          onClick={() => setShowDiagnostics(true)}
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div>
-              <label htmlFor="theme-select" style={{ display: 'block', fontWeight: 500, marginBottom: 4 }}>
-                Interface Theme (Light Default)
-              </label>
-              <select
-                id="theme-select"
-                className="select"
-                value={preferences.theme}
-                onChange={(e) => onUpdatePreferences({ theme: e.target.value === 'dark' ? 'dark' : 'light' })}
-              >
-                <option value="light">Light (Default Workstation)</option>
-                <option value="dark">Dark</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="tf-select" style={{ display: 'block', fontWeight: 500, marginBottom: 4 }}>
-                Default Chart Timeframe
-              </label>
-              <select
-                id="tf-select"
-                className="select"
-                value={preferences.defaultTimeframe}
-                onChange={(e) => onUpdatePreferences({ defaultTimeframe: e.target.value as Timeframe })}
-              >
-                {APP_CONFIG.supportedTimeframes.map((tf) => (
-                  <option key={tf} value={tf}>
-                    {tf}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
-              <button type="button" className="btn btn-primary" onClick={() => void handleExportBackup()}>
-                <Download size={14} />
-                Export JSON Backup
-              </button>
-              <button type="button" className="btn" onClick={() => fileInputRef.current?.click()}>
-                <Upload size={14} />
-                Import Backup
-              </button>
-              <button type="button" className="btn" onClick={onResetPreferences}>
-                <RotateCcw size={14} />
-                Reset UI Prefs
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="application/json"
-                style={{ display: 'none' }}
-                onChange={(e) => void handleImportBackup(e)}
-              />
-            </div>
-
-            {backupNotice ? (
-              <div style={{ fontSize: 12, color: 'var(--status-info)' }}>{backupNotice}</div>
-            ) : null}
-          </div>
-        </Card>
+          <Activity size={13} />
+          System Diagnostics (Phase 0 Suite)
+        </button>
       </div>
 
-      <Card
-        title="API & Data Provider Health Monitor"
-        subtitle="Never silently replaces failed live feeds with synthetic data."
-        headerRight={
-          <StatusBadge
-            label={`Backend: ${apiHealth.status}`}
-            tone={
-              apiHealth.status === 'ONLINE'
-                ? 'positive'
-                : apiHealth.status === 'DEGRADED'
-                ? 'warning'
-                : 'negative'
-            }
-          />
-        }
-      >
-        <DataTable
-          columns={providerColumns}
-          rows={apiHealth.providers}
-          rowKey={(p) => p.id}
-          emptyTitle="Backend Not Reachable"
-          emptyDescription={
-            apiHealth.lastError ||
-            'Start the Node.js backend locally (`npm run dev:backend`) or configure its deployed HTTPS URL above.'
-          }
+      {showDiagnostics ? (
+        <SystemDiagnosticsPage
+          sessionInfo={sessionInfo}
+          apiHealth={apiHealth}
+          checkingHealth={checkingHealth}
+          onRefreshHealth={onRefreshHealth}
+          theme={preferences.theme}
+          isOnline={isOnline}
+          pwa={pwa}
+          onNavigate={onNavigate}
         />
-      </Card>
+      ) : (
+        <>
+          <div className="grid-auto-2">
+            <Card
+              title="Backend & Data Provider Configuration"
+              subtitle="API keys and broker tokens stay strictly on the Node.js backend — never in browser storage or GitHub."
+            >
+              <form onSubmit={handleSaveApiUrl} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div>
+                  <label htmlFor="api-url" style={{ display: 'block', fontWeight: 500, marginBottom: 4 }}>
+                    Backend API Base URL
+                  </label>
+                  <input
+                    id="api-url"
+                    className="input mono"
+                    type="url"
+                    placeholder={APP_CONFIG.defaultApiBaseUrl}
+                    value={apiUrlInput}
+                    onChange={(e) => setApiUrlInput(e.target.value)}
+                  />
+                  <small style={{ color: 'var(--text-muted)' }}>
+                    Leave blank to use default build URL ({APP_CONFIG.defaultApiBaseUrl || 'not set'}).
+                  </small>
+                </div>
 
-      <Card title="Application & PWA Metadata">
-        <div className="kv-row">
-          <span className="kv-label">Version</span>
-          <span className="kv-value mono">{APP_CONFIG.version}</span>
-        </div>
-        <div className="kv-row">
-          <span className="kv-label">Timezone / Date Standard</span>
-          <span className="kv-value mono">
-            {APP_CONFIG.timezone} ({APP_CONFIG.dateFormat})
-          </span>
-        </div>
-        <div className="kv-row">
-          <span className="kv-label">Trading Safety Default</span>
-          <span className="kv-value mono">PAPER TRADING (Live Disabled Until Broker Auth)</span>
-        </div>
-        <div className="kv-row">
-          <span className="kv-label">PWA Install Status</span>
-          <span className="kv-value">
-            {pwa.isStandalone
-              ? 'Installed (Standalone)'
-              : pwa.canInstall
-              ? 'Ready to Install'
-              : 'Open over HTTPS or localhost to install'}
-          </span>
-        </div>
-      </Card>
-    </>
+                <div>
+                  <label htmlFor="provider-select" style={{ display: 'block', fontWeight: 500, marginBottom: 4 }}>
+                    Preferred Market Data Provider
+                  </label>
+                  <select
+                    id="provider-select"
+                    className="select"
+                    value={preferences.activeProvider}
+                    onChange={(e) =>
+                      onUpdatePreferences({ activeProvider: e.target.value === 'yahoo' ? 'yahoo' : 'upstox' })
+                    }
+                  >
+                    <option value="upstox">Upstox Official API v3 (Primary LIVE)</option>
+                    <option value="yahoo">Yahoo Finance (Supplementary DELAYED)</option>
+                  </select>
+                </div>
+
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button type="submit" className="btn btn-primary">
+                    Save Endpoint
+                  </button>
+                  <button type="button" className="btn" onClick={onRefreshHealth} disabled={checkingHealth}>
+                    <RefreshCw size={14} />
+                    Test Connection
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn ${preferences.demoModeEnabled ? 'btn-primary' : ''}`}
+                    onClick={() => onUpdatePreferences({ demoModeEnabled: !preferences.demoModeEnabled })}
+                  >
+                    <FlaskConical size={14} />
+                    {preferences.demoModeEnabled ? 'DEMO Mode: ON' : 'DEMO Mode: OFF'}
+                  </button>
+                </div>
+              </form>
+            </Card>
+
+            <Card
+              title="Workstation Preferences & Local Backup"
+              subtitle="Preferences are stored in LocalStorage; index cards, FII/DII logs, watchlists and trades live in IndexedDB."
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div>
+                  <label htmlFor="theme-select" style={{ display: 'block', fontWeight: 500, marginBottom: 4 }}>
+                    Interface Theme (Light Default)
+                  </label>
+                  <select
+                    id="theme-select"
+                    className="select"
+                    value={preferences.theme}
+                    onChange={(e) => onUpdatePreferences({ theme: e.target.value === 'dark' ? 'dark' : 'light' })}
+                  >
+                    <option value="light">Light (Default Workstation)</option>
+                    <option value="dark">Dark</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="tf-select" style={{ display: 'block', fontWeight: 500, marginBottom: 4 }}>
+                    Default Chart Timeframe
+                  </label>
+                  <select
+                    id="tf-select"
+                    className="select"
+                    value={preferences.defaultTimeframe}
+                    onChange={(e) => onUpdatePreferences({ defaultTimeframe: e.target.value as Timeframe })}
+                  >
+                    {APP_CONFIG.supportedTimeframes.map((tf) => (
+                      <option key={tf} value={tf}>
+                        {tf}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
+                  <button type="button" className="btn btn-primary" onClick={() => void handleExportBackup()}>
+                    <Download size={14} />
+                    Export JSON Backup
+                  </button>
+                  <button type="button" className="btn" onClick={() => fileInputRef.current?.click()}>
+                    <Upload size={14} />
+                    Import Backup
+                  </button>
+                  <button type="button" className="btn" onClick={onResetPreferences}>
+                    <RotateCcw size={14} />
+                    Reset UI Prefs
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="application/json"
+                    style={{ display: 'none' }}
+                    onChange={(e) => void handleImportBackup(e)}
+                  />
+                </div>
+
+                {backupNotice ? (
+                  <div style={{ fontSize: 12, color: 'var(--status-info)' }}>{backupNotice}</div>
+                ) : null}
+              </div>
+            </Card>
+          </div>
+
+          <Card
+            title="API & Data Provider Health Monitor"
+            subtitle="Never silently replaces failed live feeds with synthetic data."
+            headerRight={
+              <StatusBadge
+                label={`Backend: ${apiHealth.status}`}
+                tone={
+                  apiHealth.status === 'ONLINE'
+                    ? 'positive'
+                    : apiHealth.status === 'DEGRADED'
+                    ? 'warning'
+                    : 'negative'
+                }
+              />
+            }
+          >
+            <DataTable
+              columns={providerColumns}
+              rows={apiHealth.providers}
+              rowKey={(p) => p.id}
+              emptyTitle="Backend Not Reachable"
+              emptyDescription={
+                apiHealth.lastError ||
+                'Start the Node.js backend locally (`npm run dev:backend`) or configure its deployed HTTPS URL above.'
+              }
+            />
+          </Card>
+
+          <Card title="Application & PWA Metadata">
+            <div className="kv-row">
+              <span className="kv-label">Version</span>
+              <span className="kv-value mono">{APP_CONFIG.version}</span>
+            </div>
+            <div className="kv-row">
+              <span className="kv-label">Timezone / Date Standard</span>
+              <span className="kv-value mono">
+                {APP_CONFIG.timezone} ({APP_CONFIG.dateFormat})
+              </span>
+            </div>
+            <div className="kv-row">
+              <span className="kv-label">Trading Safety Default</span>
+              <span className="kv-value mono">PAPER TRADING (Live Disabled Until Broker Auth)</span>
+            </div>
+            <div className="kv-row">
+              <span className="kv-label">PWA Install Status</span>
+              <span className="kv-value">
+                {pwa.isStandalone
+                  ? 'Installed (Standalone)'
+                  : pwa.canInstall
+                  ? 'Ready to Install'
+                  : 'Open over HTTPS or localhost to install'}
+              </span>
+            </div>
+          </Card>
+        </>
+      )}
+    </div>
   );
 };

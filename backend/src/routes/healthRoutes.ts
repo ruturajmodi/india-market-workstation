@@ -9,8 +9,8 @@ healthRouter.get('/', (_req: Request, res: Response) => {
   res.json({
     ok: true,
     service: 'india-market-workstation-backend',
-    version: '0.1.0',
-    phase: 0,
+    version: '0.2.0',
+    phase: 1,
     environment: serverConfig.nodeEnv,
     serverTimeUtc: new Date().toISOString(),
     defaultProvider: serverConfig.defaultProvider,

@@ -1,5 +1,12 @@
 import { APP_CONFIG } from '../../config/appConfig';
-import { CandlesResponse, NormalizedQuote, ProviderHealth, Timeframe } from '../../types/market';
+import {
+  CandlesResponse,
+  FiiDiiDataset,
+  MarketOverviewData,
+  NormalizedQuote,
+  ProviderHealth,
+  Timeframe,
+} from '../../types/market';
 import { IMarketDataAdapter } from './MarketDataAdapter';
 
 export class BackendProxyAdapter implements IMarketDataAdapter {
@@ -56,6 +63,27 @@ export class BackendProxyAdapter implements IMarketDataAdapter {
     };
   }
 
+  public async getBatchQuotes(
+    symbols: string[],
+    providerOverride?: string
+  ): Promise<Record<string, NormalizedQuote | null>> {
+    const params = new URLSearchParams({
+      symbols: symbols.join(','),
+    });
+    if (providerOverride) params.set('provider', providerOverride);
+    const res = await this.fetchJson<{
+      ok: boolean;
+      cached?: boolean;
+      data: Record<string, NormalizedQuote | null>;
+    }>(`/api/market/quotes?${params.toString()}`);
+
+    const out: Record<string, NormalizedQuote | null> = {};
+    for (const [k, v] of Object.entries(res.data || {})) {
+      out[k] = v ? { ...v, freshness: res.cached ? 'CACHED' : v.freshness } : null;
+    }
+    return out;
+  }
+
   public async getHistoricalCandles(
     symbol: string,
     timeframe: Timeframe,
@@ -82,6 +110,50 @@ export class BackendProxyAdapter implements IMarketDataAdapter {
       freshness: res.cached ? 'CACHED' : res.data.freshness,
       provider: res.data.provider,
       lastUpdated: res.data.timestamp,
+    };
+  }
+
+  public async getMarketOverview(providerOverride?: string): Promise<MarketOverviewData> {
+    const query = providerOverride ? `?provider=${encodeURIComponent(providerOverride)}` : '';
+    const res = await this.fetchJson<{ ok: boolean; cached?: boolean; data: MarketOverviewData }>(
+      `/api/market/overview${query}`
+    );
+    return {
+      ...res.data,
+      freshness: res.cached && res.data.available ? 'CACHED' : res.data.freshness,
+    };
+  }
+
+  public async getFiiDii(): Promise<FiiDiiDataset> {
+    const res = await this.fetchJson<{
+      ok: boolean;
+      data: {
+        available: boolean;
+        source: FiiDiiDataset['source'];
+        note: string;
+        lastUpdated: string;
+        entries: Array<{
+          date: string;
+          fiiBuyCr: number;
+          fiiSellCr: number;
+          fiiNetCr: number;
+          diiBuyCr: number;
+          diiSellCr: number;
+          diiNetCr: number;
+          source: FiiDiiDataset['source'];
+        }>;
+      };
+    }>('/api/market/fii-dii');
+
+    return {
+      available: res.data.available,
+      source: res.data.source,
+      note: res.data.note,
+      lastUpdated: res.data.lastUpdated,
+      entries: (res.data.entries || []).map((e, idx) => ({
+        ...e,
+        id: `${e.date}-${idx}`,
+      })),
     };
   }
 

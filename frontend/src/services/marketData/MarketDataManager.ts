@@ -1,5 +1,12 @@
 import { APP_CONFIG } from '../../config/appConfig';
-import { CandlesResponse, NormalizedQuote, ProviderHealth, Timeframe } from '../../types/market';
+import {
+  CandlesResponse,
+  FiiDiiDataset,
+  MarketOverviewData,
+  NormalizedQuote,
+  ProviderHealth,
+  Timeframe,
+} from '../../types/market';
 import { errorService } from '../errorService';
 import { BackendProxyAdapter } from './BackendProxyAdapter';
 
@@ -8,10 +15,6 @@ interface MemoryCacheEntry<T> {
   expiresAt: number;
 }
 
-/**
- * Coordinates source switching, client-side short-TTL caching, retry backoff,
- * and strict offline protection (never returns cached prices as LIVE when offline).
- */
 class MarketDataManager {
   private adapter: BackendProxyAdapter;
   private activeProvider: 'upstox' | 'yahoo' = 'upstox';
@@ -42,6 +45,10 @@ class MarketDataManager {
     return this.adapter.getBaseUrl();
   }
 
+  public clearCache(): void {
+    this.cache.clear();
+  }
+
   private enforceClientRateLimit(): void {
     const now = Date.now();
     this.requestTimestamps = this.requestTimestamps.filter((ts) => now - ts < 60000);
@@ -64,12 +71,11 @@ class MarketDataManager {
       } catch (err) {
         lastError = err;
         const message = err instanceof Error ? err.message : '';
-        // Do not retry deterministic configuration errors
-        if (message.includes('not configured') || message.includes('disabled') || message.includes('scheduled for Phase')) {
+        if (message.includes('not configured') || message.includes('disabled')) {
           throw err;
         }
         if (attempt < APP_CONFIG.maxRetryAttempts) {
-          await new Promise((resolve) => window.setTimeout(resolve, 400 * (attempt + 1)));
+          await new Promise((resolve) => window.setTimeout(resolve, 350 * (attempt + 1)));
         }
       }
     }
@@ -92,32 +98,87 @@ class MarketDataManager {
       this.cache.set(key, { value: quote, expiresAt: Date.now() + APP_CONFIG.clientCacheTtlMs });
       return quote;
     } catch (err) {
-      errorService.report('MARKET_DATA', err, `Symbol: ${symbol}`);
+      errorService.report('MARKET_DATA', err, `Quote: ${symbol}`);
       throw err;
     }
   }
 
-  public async getHistoricalCandles(symbol: string, timeframe: Timeframe): Promise<CandlesResponse> {
+  public async getBatchQuotes(symbols: string[], bypassCache = false): Promise<Record<string, NormalizedQuote | null>> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error('Offline mode active: batch quotes unavailable.');
+    }
+
+    const key = `batch:${this.activeProvider}:${symbols.join(',')}`;
+    if (!bypassCache) {
+      const hit = this.cache.get(key) as MemoryCacheEntry<Record<string, NormalizedQuote | null>> | undefined;
+      if (hit && hit.expiresAt > Date.now()) {
+        return hit.value;
+      }
+    }
+
+    const data = await this.executeWithRetry(() => this.adapter.getBatchQuotes(symbols, this.activeProvider));
+    this.cache.set(key, { value: data, expiresAt: Date.now() + APP_CONFIG.clientCacheTtlMs });
+    return data;
+  }
+
+  public async getHistoricalCandles(
+    symbol: string,
+    timeframe: Timeframe,
+    bypassCache = false
+  ): Promise<CandlesResponse> {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       throw new Error('Offline mode active: historical candles cannot be fetched while disconnected.');
     }
 
     const key = `candles:${this.activeProvider}:${symbol}:${timeframe}`;
-    const hit = this.cache.get(key) as MemoryCacheEntry<CandlesResponse> | undefined;
-    if (hit && hit.expiresAt > Date.now()) {
-      return { ...hit.value, freshness: 'CACHED' };
+    if (!bypassCache) {
+      const hit = this.cache.get(key) as MemoryCacheEntry<CandlesResponse> | undefined;
+      if (hit && hit.expiresAt > Date.now()) {
+        return { ...hit.value, freshness: 'CACHED' };
+      }
     }
 
-    try {
-      const res = await this.executeWithRetry(() =>
-        this.adapter.getHistoricalCandles(symbol, timeframe, this.activeProvider)
-      );
-      this.cache.set(key, { value: res, expiresAt: Date.now() + APP_CONFIG.clientCacheTtlMs });
-      return res;
-    } catch (err) {
-      errorService.report('MARKET_DATA', err, `Candles ${symbol} ${timeframe}`);
-      throw err;
+    const res = await this.executeWithRetry(() =>
+      this.adapter.getHistoricalCandles(symbol, timeframe, this.activeProvider)
+    );
+    this.cache.set(key, { value: res, expiresAt: Date.now() + APP_CONFIG.clientCacheTtlMs });
+    return res;
+  }
+
+  public async getMarketOverview(bypassCache = false): Promise<MarketOverviewData> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error('Offline mode active: market overview unavailable.');
     }
+
+    const key = `overview:${this.activeProvider}`;
+    if (!bypassCache) {
+      const hit = this.cache.get(key) as MemoryCacheEntry<MarketOverviewData> | undefined;
+      if (hit && hit.expiresAt > Date.now()) {
+        return hit.value;
+      }
+    }
+
+    const data = await this.executeWithRetry(() => this.adapter.getMarketOverview(this.activeProvider));
+    this.cache.set(key, { value: data, expiresAt: Date.now() + 20000 });
+    return data;
+  }
+
+  public async getFiiDii(bypassCache = false): Promise<FiiDiiDataset> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error('Offline mode active: FII/DII feed unavailable.');
+    }
+
+    const key = 'fii-dii';
+    if (!bypassCache) {
+      const hit = this.cache.get(key) as MemoryCacheEntry<FiiDiiDataset> | undefined;
+      if (hit && hit.expiresAt > Date.now()) {
+        return hit.value;
+      }
+    }
+
+    const data = await this.executeWithRetry(() => this.adapter.getFiiDii());
+    this.cache.set(key, { value: data, expiresAt: Date.now() + 120000 });
+    return data;
   }
 
   public async getProviderHealth(): Promise<ProviderHealth[]> {

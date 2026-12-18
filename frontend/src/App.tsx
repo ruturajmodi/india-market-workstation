@@ -6,9 +6,10 @@ import { useNetworkStatus } from './hooks/useNetworkStatus';
 import { usePreferences } from './hooks/usePreferences';
 import { usePwaLifecycle } from './hooks/usePwaLifecycle';
 import { AppShell } from './components/layout/AppShell';
+import { DashboardPage } from './pages/DashboardPage';
+import { MarketsPage } from './pages/MarketsPage';
 import { PhaseShellPage } from './pages/PhaseShellPage';
 import { SettingsPage } from './pages/SettingsPage';
-import { SystemDiagnosticsPage } from './pages/SystemDiagnosticsPage';
 import { NavRouteId } from './types/navigation';
 
 export const App: React.FC = () => {
@@ -24,14 +25,24 @@ export const App: React.FC = () => {
   const renderPage = () => {
     if (activeRoute === 'dashboard') {
       return (
-        <SystemDiagnosticsPage
+        <DashboardPage
+          preferences={preferences}
+          onUpdatePreferences={updatePreferences}
           sessionInfo={sessionInfo}
           apiHealth={health}
-          checkingHealth={checking}
-          onRefreshHealth={() => void refresh()}
-          theme={preferences.theme}
           isOnline={isOnline}
-          pwa={pwa}
+          onNavigate={setActiveRoute}
+        />
+      );
+    }
+
+    if (activeRoute === 'markets') {
+      return (
+        <MarketsPage
+          preferences={preferences}
+          onUpdatePreferences={updatePreferences}
+          sessionInfo={sessionInfo}
+          isOnline={isOnline}
           onNavigate={setActiveRoute}
         />
       );
@@ -46,7 +57,10 @@ export const App: React.FC = () => {
           apiHealth={health}
           checkingHealth={checking}
           onRefreshHealth={() => void refresh()}
+          sessionInfo={sessionInfo}
+          isOnline={isOnline}
           pwa={pwa}
+          onNavigate={setActiveRoute}
         />
       );
     }

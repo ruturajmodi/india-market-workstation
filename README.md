@@ -2,84 +2,54 @@
 
 Personal-use, installable PWA and modular Indian stock market analysis & trading workstation built with **React + Vite + TypeScript** (frontend) and **Node.js + Express + TypeScript** (backend).
 
-> **Current Status:** **Phase 0 Complete** (Project Setup, Architecture, PWA Shell, Storage, Adapters & Diagnostics).
-> Phases 1–9 are intentionally unimplemented until Phase 0 passes local & GitHub Actions verification.
+> **Current Status:** **Phase 1 Complete** (Main Market Dashboard, Live/Delayed Market Adapters, Customizable Index Cards, FII/DII Panel, 10-Timeframe Interactive Chart with 12 Non-Reloading Indicators, Market Breadth/Sectors Overview & Rule-Based Market Commentary).
+> Phases 2–9 are scheduled sequentially after Phase 1 verification.
 
 ---
 
-## Project Structure
+## Implemented Phases
 
-```text
-india-market-workstation/
-├── .github/workflows/deploy-pages.yml   # CI typecheck/build + GitHub Pages deploy
-├── docs/ARCHITECTURE.md                 # Module contracts, safety & PWA design
-├── frontend/                            # React + Vite + TypeScript PWA
-│   ├── public/icons/                    # PNG + SVG PWA icons (192, 512, maskable, Apple)
-│   └── src/
-│       ├── components/common/           # BaseChart, Card, DataTable, Modal, ErrorBoundary, StatusBadge, Loading/Empty
-│       ├── components/layout/           # AppShell (12 menus), TopMarketBar, PwaBanners
-│       ├── config/                      # appConfig.ts, marketHours.ts (IST / NSE / BSE)
-│       ├── hooks/                       # useMarketSession, useApiHealth, usePwaLifecycle, usePreferences, useNetworkStatus
-│       ├── pages/                       # SystemDiagnosticsPage, SettingsPage, PhaseShellPage
-│       ├── services/marketData/         # Modular IMarketDataAdapter, BackendProxyAdapter, MarketDataManager
-│       ├── services/storage/            # IndexedDB (idb + JSON backup/restore) & LocalStorage (UI prefs only)
-│       └── styles/                      # Light-default fintech tokens + responsive CSS
-└── backend/                             # Independent Node.js API proxy & caching service
-    └── src/
-        ├── config/env.ts                # Server-side secrets (never in frontend/GitHub)
-        ├── middleware/                  # Rate limiter & structured error handler
-        ├── routes/                      # /api/health, /api/market/*
-        └── services/providers/          # UpstoxProvider, YahooProvider, ProviderRegistry
-```
+- **Phase 0 — Foundation & Architecture:** Frontend/Backend separation, PWA manifest & service worker (`NetworkOnly` for `/api/*`), IndexedDB + LocalStorage persistence with JSON backup/restore, IST session engine, reusable UI library, GitHub Actions CI/CD.
+- **Phase 1 — Main Market Dashboard & Markets Directory:**
+  - **Index Cards Watchbar:** Horizontally scrollable cards for `NIFTY 50`, `BANK NIFTY`, `SENSEX`, `FINNIFTY`, `MIDCAP NIFTY`, `INDIA VIX`, `GIFT NIFTY` with value, absolute/% change, market status, IST timestamp, intraday SVG sparkline, and **Add / Edit / Remove / Reorder** modal persisted in IndexedDB.
+  - **FII/DII Cash Panel:** Daily FII/DII buy/sell/net cash flows, 5-session cumulative trend comparison, visual flow bars, official NSE endpoint integration, and manual verified EOD logging into IndexedDB with strict source labeling (`OFFICIAL NSE`, `VERIFIED EOD LOG`, `DEMO`, `UNAVAILABLE`).
+  - **Main Interactive Market Chart:** `lightweight-charts` v4 supporting Candlestick, Line, Area, Volume, all 10 timeframes (`1m`, `3m`, `5m`, `15m`, `30m`, `1h`, `4h`, `1D`, `1W`, `1M`), crosshair OHLCV legend, pan/zoom, fullscreen expansion, and **12 live-toggleable indicators without chart reload**: `VWAP (IST)`, `EMA 8`, `EMA 13`, `EMA 20`, `EMA 50`, `EMA 200`, `RSI (14)`, `MACD (12,26,9)`, `Supertrend (10,3)`, `Bollinger Bands (20,2)`, `Volume`, `ATR (14)`.
+  - **Market Overview Panels:** Advance/Decline ratio, visual breadth bar, 52-week highs/lows, intraday new highs/lows, tracked volume, sectoral performance grid, and major market movements.
+  - **Rule-Based Market Commentary:** Deterministic observations generated strictly from loaded VWAP, EMA, RSI, VIX, breadth, sector, and FII/DII metrics — never treated as trading signals.
+  - **Backend Market Providers:** Implemented Upstox API v3 (`/v3/market-quote/quotes`, `/v3/historical-candle`, intraday merge) and supplementary delayed Yahoo Finance (`v8/finance/chart`, strictly tagged `DELAYED`).
+  - **Explicit DEMO Preview Mode:** Opt-in toggle with visible amber warning banner so all Phase 1 charts, indicators, and dashboards can be verified even before configuring live broker credentials.
 
 ---
 
-## Local Quick Start (Phase 0 Completion Test)
-
-**Prerequisites:** Node.js `>= 20.x` and npm `>= 10.x`.
+## Local Quick Start
 
 1. **Install dependencies:**
    ```bash
    npm run install:all
    ```
-2. **Create environment files (never commit `.env`):**
+2. **Configure environment variables (keep secrets outside GitHub):**
    ```bash
    cp backend/.env.example backend/.env
    cp frontend/.env.example frontend/.env
    ```
-3. **Run backend and frontend locally (in two terminals):**
+   - For **live NSE/BSE data**, add `UPSTOX_API_KEY` and `UPSTOX_ACCESS_TOKEN` in `backend/.env`.
+   - For **free supplementary delayed testing (~15 min delay)**, set `ENABLE_YAHOO_FALLBACK=true` and `DEFAULT_DATA_PROVIDER=yahoo` in `backend/.env`.
+3. **Run locally:**
    ```bash
    npm run dev:backend
    npm run dev:frontend
    ```
-4. **Verify TypeScript & Production Builds:**
+4. **Typecheck & Production Build:**
    ```bash
    npm run typecheck
    npm run build
    ```
-5. **Verify PWA & Diagnostics in Browser:**
-   - Open `http://localhost:5173`.
-   - Confirm the IST clock & NSE/BSE session state updates live every second.
-   - Click **Test Connection** / **Re-check API** to confirm frontend-to-backend health polling (`/api/health`).
-   - Click **Test IndexedDB Write** and export/import a JSON backup in **Settings**.
-   - Toggle **Load DEMO Test Series** to verify `lightweight-charts` pan, zoom, crosshair, series switching, and fullscreen modal.
-   - Resize to mobile width (e.g., 390px) to verify bottom navigation, 12-module drawer, stacked mobile table cards, and zero horizontal overflow.
 
 ---
 
-## GitHub Pages Deployment
+## Updating Your GitHub Repository (GitHub Desktop)
 
-1. Push this repository to GitHub (`main` branch).
-2. In GitHub Repository **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**.
-3. Optional: Under **Settings → Secrets and variables → Actions → Variables**, add `VITE_API_BASE_URL` pointing to your independently hosted Node.js backend HTTPS URL (e.g., Render, Railway, Fly.io, or VPS).
-4. Push to `main` (or trigger `.github/workflows/deploy-pages.yml` manually). The workflow typechecks both backend and frontend, builds the PWA with the repository's base path, and publishes `frontend/dist` to GitHub Pages over HTTPS.
-
----
-
-## Core Safety & Data Integrity Guarantees
-
-- **No fabricated market data:** Missing credentials or unavailable feeds return honest `UNAVAILABLE` / `503` responses.
-- **Offline safety:** The PWA Service Worker caches the application shell only and enforces `NetworkOnly` for `/api/*` routes, preventing old offline prices from ever appearing as live data.
-- **Paper-first trading safety:** Default mode is strictly `PAPER TRADING`; live mode cannot be enabled without explicit broker authorization.
-- **Secrets isolation:** All broker API keys and access tokens reside exclusively in `backend/.env` or server-side secret managers.
-- **Update persistence:** IndexedDB uses additive versioned migrations (`india_market_workstation_db`) plus full JSON export/import backup so PWA updates never erase user data.
+1. Extract `india-market-workstation-phase1.zip`.
+2. Copy all files from the extracted `india-market-workstation` folder into your local GitHub Desktop repository folder (replace existing files when prompted).
+3. In GitHub Desktop, write `Phase 1: Main Market Dashboard & Providers` in the commit summary, click **Commit to main**, then click **Push origin**.
+4. GitHub Actions will automatically typecheck, build, and deploy the updated PWA to GitHub Pages.

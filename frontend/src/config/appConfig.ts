@@ -1,11 +1,11 @@
+import { IndexCardConfig, IndicatorMeta, Timeframe } from '../types/market';
 import { NavItem } from '../types/navigation';
-import { Timeframe } from '../types/market';
 
 export const APP_CONFIG = {
   appName: 'India Market Workstation',
   shortName: 'Market Desk',
-  version: '0.1.0-phase0',
-  currentPhase: 0,
+  version: '0.2.0-phase1',
+  currentPhase: 1,
   timezone: 'Asia/Kolkata',
   dateFormat: 'DD-MM-YYYY',
   defaultApiBaseUrl: (import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000').replace(/\/$/, ''),
@@ -20,6 +20,48 @@ export const APP_CONFIG = {
   },
   supportedTimeframes: ['1m', '3m', '5m', '15m', '30m', '1h', '4h', '1D', '1W', '1M'] as Timeframe[],
 } as const;
+
+export const DEFAULT_INDEX_CARDS: IndexCardConfig[] = [
+  { id: 'idx-nifty50', symbol: 'NIFTY 50', label: 'NIFTY 50', exchange: 'NSE', order: 0 },
+  { id: 'idx-banknifty', symbol: 'BANK NIFTY', label: 'BANK NIFTY', exchange: 'NSE', order: 1 },
+  { id: 'idx-sensex', symbol: 'SENSEX', label: 'SENSEX', exchange: 'BSE', order: 2 },
+  { id: 'idx-finnifty', symbol: 'FINNIFTY', label: 'FINNIFTY', exchange: 'NSE', order: 3 },
+  { id: 'idx-midcap', symbol: 'MIDCAP NIFTY', label: 'MIDCAP NIFTY', exchange: 'NSE', order: 4 },
+  { id: 'idx-indiavix', symbol: 'INDIA VIX', label: 'INDIA VIX', exchange: 'NSE', order: 5 },
+  { id: 'idx-giftnifty', symbol: 'GIFT NIFTY', label: 'GIFT NIFTY', exchange: 'GLOBAL', order: 6 },
+];
+
+export const AVAILABLE_INDEX_PRESETS: Array<{ symbol: string; label: string; exchange: IndexCardConfig['exchange'] }> = [
+  { symbol: 'NIFTY 50', label: 'NIFTY 50', exchange: 'NSE' },
+  { symbol: 'BANK NIFTY', label: 'BANK NIFTY', exchange: 'NSE' },
+  { symbol: 'SENSEX', label: 'SENSEX', exchange: 'BSE' },
+  { symbol: 'FINNIFTY', label: 'FINNIFTY', exchange: 'NSE' },
+  { symbol: 'MIDCAP NIFTY', label: 'MIDCAP NIFTY', exchange: 'NSE' },
+  { symbol: 'INDIA VIX', label: 'INDIA VIX', exchange: 'NSE' },
+  { symbol: 'GIFT NIFTY', label: 'GIFT NIFTY', exchange: 'GLOBAL' },
+  { symbol: 'NIFTY IT', label: 'NIFTY IT', exchange: 'NSE' },
+  { symbol: 'NIFTY AUTO', label: 'NIFTY AUTO', exchange: 'NSE' },
+  { symbol: 'NIFTY PHARMA', label: 'NIFTY PHARMA', exchange: 'NSE' },
+  { symbol: 'NIFTY FMCG', label: 'NIFTY FMCG', exchange: 'NSE' },
+  { symbol: 'NIFTY METAL', label: 'NIFTY METAL', exchange: 'NSE' },
+  { symbol: 'NIFTY ENERGY', label: 'NIFTY ENERGY', exchange: 'NSE' },
+  { symbol: 'NIFTY REALTY', label: 'NIFTY REALTY', exchange: 'NSE' },
+];
+
+export const INDICATOR_CATALOG: IndicatorMeta[] = [
+  { id: 'VWAP', label: 'VWAP (IST Session)', shortLabel: 'VWAP', placement: 'overlay', color: '#7c3aed', description: 'Volume Weighted Average Price reset daily in IST' },
+  { id: 'EMA8', label: 'EMA 8', shortLabel: 'EMA 8', placement: 'overlay', color: '#0284c7', description: '8-period Exponential Moving Average' },
+  { id: 'EMA13', label: 'EMA 13', shortLabel: 'EMA 13', placement: 'overlay', color: '#ea580c', description: '13-period Exponential Moving Average' },
+  { id: 'EMA20', label: 'EMA 20', shortLabel: 'EMA 20', placement: 'overlay', color: '#0d9488', description: '20-period Exponential Moving Average' },
+  { id: 'EMA50', label: 'EMA 50', shortLabel: 'EMA 50', placement: 'overlay', color: '#d97706', description: '50-period Exponential Moving Average' },
+  { id: 'EMA200', label: 'EMA 200', shortLabel: 'EMA 200', placement: 'overlay', color: '#475569', description: '200-period Exponential Moving Average' },
+  { id: 'SUPERTREND', label: 'Supertrend (10, 3)', shortLabel: 'Supertrend', placement: 'overlay', color: '#15803d', description: 'ATR(10) x 3 trend following overlay' },
+  { id: 'BB', label: 'Bollinger Bands (20, 2)', shortLabel: 'BB (20,2)', placement: 'overlay', color: '#6366f1', description: '20 SMA +/- 2 Standard Deviations' },
+  { id: 'VOLUME', label: 'Volume', shortLabel: 'Volume', placement: 'overlay', color: '#64748b', description: 'Candle trading volume histogram' },
+  { id: 'RSI', label: 'RSI (14)', shortLabel: 'RSI 14', placement: 'oscillator', color: '#9333ea', description: 'Wilder 14-period Relative Strength Index' },
+  { id: 'MACD', label: 'MACD (12, 26, 9)', shortLabel: 'MACD', placement: 'oscillator', color: '#2563eb', description: 'Moving Average Convergence Divergence' },
+  { id: 'ATR', label: 'ATR (14)', shortLabel: 'ATR 14', placement: 'oscillator', color: '#b45309', description: '14-period Average True Range volatility' },
+];
 
 export const NAVIGATION_ITEMS: NavItem[] = [
   {
@@ -108,6 +150,6 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     label: 'Settings',
     shortLabel: 'Settings',
     phase: 0,
-    description: 'Data providers, API health, theme, backup/restore and workstation configuration.',
+    description: 'Data providers, API health, diagnostics, theme, backup/restore and workstation configuration.',
   },
 ];

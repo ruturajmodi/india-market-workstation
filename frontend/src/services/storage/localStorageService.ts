@@ -9,6 +9,9 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   activeProvider: 'upstox',
   apiBaseUrlOverride: '',
   defaultTimeframe: '5m',
+  activeChartSymbol: 'NIFTY 50',
+  enabledIndicators: ['VWAP', 'EMA8', 'EMA13', 'VOLUME'],
+  demoModeEnabled: false,
   tradingMode: APP_CONFIG.safety.defaultTradingMode,
   liveBrokerAuthorized: false,
 };
@@ -22,6 +25,9 @@ export const localStorageService = {
       return {
         ...DEFAULT_PREFERENCES,
         ...parsed,
+        enabledIndicators: Array.isArray(parsed.enabledIndicators)
+          ? parsed.enabledIndicators
+          : DEFAULT_PREFERENCES.enabledIndicators,
         // Enforce safety invariant: LIVE mode cannot persist unless live broker is explicitly authorized
         tradingMode: parsed.liveBrokerAuthorized && parsed.tradingMode === 'LIVE' ? 'LIVE' : 'PAPER',
       };
