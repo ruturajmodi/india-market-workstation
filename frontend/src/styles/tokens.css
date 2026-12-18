@@ -1,0 +1,92 @@
+:root {
+  /* Surfaces - Light Theme Default (Clean Fintech Terminal) */
+  --bg-canvas: #f4f6f9;
+  --bg-surface: #ffffff;
+  --bg-surface-subtle: #f8fafc;
+  --bg-surface-hover: #f1f5f9;
+  --bg-sidebar: #ffffff;
+  --bg-topbar: #ffffff;
+
+  /* Borders */
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+
+  /* Typography */
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --text-inverse: #ffffff;
+
+  /* Brand & Market Semantic Colors (Subtle, Professional) */
+  --accent-primary: #1e40af;
+  --accent-primary-soft: #eff6ff;
+  --accent-primary-hover: #1d4ed8;
+
+  --market-up: #15803d;
+  --market-up-bg: #f0fdf4;
+  --market-up-border: #bbf7d0;
+
+  --market-down: #b91c1c;
+  --market-down-bg: #fef2f2;
+  --market-down-border: #fecaca;
+
+  --status-warn: #b45309;
+  --status-warn-bg: #fffbeb;
+  --status-warn-border: #fde68a;
+
+  --status-info: #0369a1;
+  --status-info-bg: #f0f9ff;
+  --status-info-border: #bae6fd;
+
+  /* Typography Families */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Layout Metrics */
+  --sidebar-width: 236px;
+  --sidebar-collapsed-width: 68px;
+  --topbar-height: 56px;
+  --mobile-nav-height: 62px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme='dark'] {
+  --bg-canvas: #0b1120;
+  --bg-surface: #111827;
+  --bg-surface-subtle: #162033;
+  --bg-surface-hover: #1e293b;
+  --bg-sidebar: #0f172a;
+  --bg-topbar: #0f172a;
+
+  --border-subtle: #1e293b;
+  --border-strong: #334155;
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --text-inverse: #0f172a;
+
+  --accent-primary: #3b82f6;
+  --accent-primary-soft: rgba(59, 130, 246, 0.14);
+  --accent-primary-hover: #60a5fa;
+
+  --market-up: #22c55e;
+  --market-up-bg: rgba(34, 197, 94, 0.12);
+  --market-up-border: rgba(34, 197, 94, 0.3);
+
+  --market-down: #f87171;
+  --market-down-bg: rgba(248, 113, 113, 0.12);
+  --market-down-border: rgba(248, 113, 113, 0.3);
+
+  --status-warn: #fbbf24;
+  --status-warn-bg: rgba(251, 191, 36, 0.12);
+  --status-warn-border: rgba(251, 191, 36, 0.3);
+
+  --status-info: #38bdf8;
+  --status-info-bg: rgba(56, 189, 248, 0.12);
+  --status-info-border: rgba(56, 189, 248, 0.3);
+}

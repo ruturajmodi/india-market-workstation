@@ -1,0 +1,107 @@
+import React from 'react';
+import { Activity, Moon, RefreshCw, Sun } from 'lucide-react';
+import { ApiHealthSnapshot, MarketSessionInfo } from '../../types/market';
+import { ThemeMode, TradingMode } from '../../types/preferences';
+import { StatusBadge } from '../common/StatusBadge';
+
+interface TopMarketBarProps {
+  pageTitle: string;
+  sessionInfo: MarketSessionInfo;
+  apiHealth: ApiHealthSnapshot;
+  checkingHealth: boolean;
+  onRefreshHealth: () => void;
+  tradingMode: TradingMode;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
+  onOpenSettings: () => void;
+}
+
+export const TopMarketBar: React.FC<TopMarketBarProps> = ({
+  pageTitle,
+  sessionInfo,
+  apiHealth,
+  checkingHealth,
+  onRefreshHealth,
+  tradingMode,
+  theme,
+  onToggleTheme,
+  onOpenSettings,
+}) => {
+  const sessionTone =
+    sessionInfo.session === 'OPEN'
+      ? 'positive'
+      : sessionInfo.session === 'PRE_OPEN' || sessionInfo.session === 'CLOSING'
+      ? 'warning'
+      : 'neutral';
+
+  const healthTone =
+    apiHealth.status === 'ONLINE'
+      ? 'positive'
+      : apiHealth.status === 'DEGRADED'
+      ? 'warning'
+      : 'negative';
+
+  return (
+    <header className="topbar">
+      <div className="topbar-left">
+        <span className="page-title-compact">{pageTitle}</span>
+        <StatusBadge
+          label={sessionInfo.label}
+          tone={sessionTone}
+          title={sessionInfo.detail}
+        />
+        <span className="mono hide-mobile" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+          {sessionInfo.istDateFormatted} · {sessionInfo.istTimeFormatted}
+        </span>
+      </div>
+
+      <div className="topbar-right">
+        <StatusBadge
+          label={tradingMode === 'PAPER' ? 'PAPER MODE' : 'LIVE MODE'}
+          tone={tradingMode === 'PAPER' ? 'info' : 'negative'}
+          title="Paper trading is the default safe mode. Live trading stays disabled until explicitly authorized."
+        />
+
+        <button
+          type="button"
+          className="btn btn-sm hide-mobile"
+          onClick={onOpenSettings}
+          title={apiHealth.lastError || 'View API and provider health'}
+        >
+          <Activity size={13} />
+          <span>API: {apiHealth.status}</span>
+          {apiHealth.latencyMs !== null ? (
+            <span className="mono" style={{ color: 'var(--text-muted)' }}>
+              {apiHealth.latencyMs}ms
+            </span>
+          ) : null}
+        </button>
+
+        <button
+          type="button"
+          className="btn-icon"
+          onClick={onRefreshHealth}
+          disabled={checkingHealth}
+          title="Check backend & provider status"
+          aria-label="Check backend and provider status"
+        >
+          <RefreshCw size={15} />
+        </button>
+
+        <button
+          type="button"
+          className="btn-icon"
+          onClick={onToggleTheme}
+          title={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
+          aria-label="Toggle color theme"
+        >
+          {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
+        </button>
+
+        <span className="hide-mobile" title="Phase 0 workstation foundation">
+          <StatusBadge label="Phase 0" tone={healthTone === 'positive' ? 'positive' : 'neutral'} />
+        </span>
+      </div>
+    </header>
+  );
+};

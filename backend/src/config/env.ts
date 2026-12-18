@@ -1,0 +1,39 @@
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+export interface ServerConfig {
+  port: number;
+  nodeEnv: string;
+  allowedOrigins: string[];
+  cacheTtlSeconds: number;
+  rateLimitWindowMs: number;
+  rateLimitMaxRequests: number;
+  defaultProvider: 'upstox' | 'yahoo';
+  upstox: {
+    apiKey: string;
+    apiSecret: string;
+    redirectUri: string;
+    accessToken: string;
+  };
+  enableYahooFallback: boolean;
+}
+
+const rawOrigins = process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173';
+
+export const serverConfig: ServerConfig = {
+  port: Number(process.env.PORT || 4000),
+  nodeEnv: process.env.NODE_ENV || 'development',
+  allowedOrigins: rawOrigins.split(',').map((o) => o.trim()).filter(Boolean),
+  cacheTtlSeconds: Number(process.env.CACHE_TTL_SECONDS || 15),
+  rateLimitWindowMs: Number(process.env.RATE_LIMIT_WINDOW_MS || 60000),
+  rateLimitMaxRequests: Number(process.env.RATE_LIMIT_MAX_REQUESTS || 120),
+  defaultProvider: process.env.DEFAULT_DATA_PROVIDER === 'yahoo' ? 'yahoo' : 'upstox',
+  upstox: {
+    apiKey: process.env.UPSTOX_API_KEY || '',
+    apiSecret: process.env.UPSTOX_API_SECRET || '',
+    redirectUri: process.env.UPSTOX_REDIRECT_URI || '',
+    accessToken: process.env.UPSTOX_ACCESS_TOKEN || '',
+  },
+  enableYahooFallback: process.env.ENABLE_YAHOO_FALLBACK === 'true',
+};

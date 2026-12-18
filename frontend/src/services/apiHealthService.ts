@@ -1,0 +1,157 @@
+import { APP_CONFIG } from '../config/appConfig';
+import { ApiHealthSnapshot, ProviderHealth } from '../types/market';
+
+type HealthListener = (snapshot: ApiHealthSnapshot) => void;
+
+class ApiHealthService {
+  private snapshot: ApiHealthSnapshot = {
+    backendReachable: false,
+    status: 'UNCONFIGURED',
+    apiBaseUrl: APP_CONFIG.defaultApiBaseUrl,
+    latencyMs: null,
+    lastCheckedAt: null,
+    lastSuccessfulUpdate: null,
+    lastError: null,
+    defaultProvider: null,
+    providers: [],
+  };
+
+  private listeners: Set<HealthListener> = new Set();
+  private pollTimer: number | null = null;
+
+  public setApiBaseUrl(url: string): void {
+    const normalized = (url || APP_CONFIG.defaultApiBaseUrl).replace(/\/$/, '');
+    this.snapshot = {
+      ...this.snapshot,
+      apiBaseUrl: normalized,
+    };
+    this.notify();
+  }
+
+  public getSnapshot(): ApiHealthSnapshot {
+    return this.snapshot;
+  }
+
+  public async checkHealth(): Promise<ApiHealthSnapshot> {
+    const baseUrl = this.snapshot.apiBaseUrl;
+    const nowIso = new Date().toISOString();
+
+    if (!baseUrl) {
+      this.snapshot = {
+        ...this.snapshot,
+        backendReachable: false,
+        status: 'UNCONFIGURED',
+        latencyMs: null,
+        lastCheckedAt: nowIso,
+        lastError: 'Backend API URL is empty. Configure VITE_API_BASE_URL or Settings.',
+        providers: [],
+      };
+      this.notify();
+      return this.snapshot;
+    }
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      this.snapshot = {
+        ...this.snapshot,
+        backendReachable: false,
+        status: 'OFFLINE',
+        latencyMs: null,
+        lastCheckedAt: nowIso,
+        lastError: 'Browser is offline. Market API polling paused.',
+      };
+      this.notify();
+      return this.snapshot;
+    }
+
+    const start = performance.now();
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), APP_CONFIG.requestTimeoutMs);
+
+    try {
+      const response = await fetch(`${baseUrl}/api/health`, {
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      });
+      const latencyMs = Math.round(performance.now() - start);
+
+      if (!response.ok) {
+        throw new Error(`Health endpoint returned HTTP ${response.status}`);
+      }
+
+      const data = (await response.json()) as {
+        ok: boolean;
+        defaultProvider?: string;
+        providers?: ProviderHealth[];
+      };
+
+      const providers = Array.isArray(data.providers) ? data.providers : [];
+      const anyConfigured = providers.some((p) => p.configured);
+
+      this.snapshot = {
+        backendReachable: true,
+        status: anyConfigured ? 'ONLINE' : 'DEGRADED',
+        apiBaseUrl: baseUrl,
+        latencyMs,
+        lastCheckedAt: nowIso,
+        lastSuccessfulUpdate: nowIso,
+        lastError: anyConfigured
+          ? null
+          : 'Backend connected, but no market data provider credentials are configured yet.',
+        defaultProvider: data.defaultProvider || null,
+        providers,
+      };
+    } catch (error) {
+      const message =
+        error instanceof Error && error.name === 'AbortError'
+          ? 'Backend health check timed out.'
+          : error instanceof Error
+          ? error.message
+          : 'Unable to reach backend server.';
+
+      this.snapshot = {
+        ...this.snapshot,
+        backendReachable: false,
+        status: 'OFFLINE',
+        latencyMs: null,
+        lastCheckedAt: nowIso,
+        lastError: message,
+      };
+    } finally {
+      window.clearTimeout(timeout);
+    }
+
+    this.notify();
+    return this.snapshot;
+  }
+
+  public startPolling(): void {
+    if (this.pollTimer !== null) return;
+    void this.checkHealth();
+    this.pollTimer = window.setInterval(() => {
+      void this.checkHealth();
+    }, APP_CONFIG.healthPollIntervalMs);
+  }
+
+  public stopPolling(): void {
+    if (this.pollTimer !== null) {
+      window.clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    }
+  }
+
+  public subscribe(listener: HealthListener): () => void {
+    this.listeners.add(listener);
+    listener(this.snapshot);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private notify(): void {
+    for (const listener of this.listeners) {
+      listener(this.snapshot);
+    }
+  }
+}
+
+export const apiHealthService = new ApiHealthService();

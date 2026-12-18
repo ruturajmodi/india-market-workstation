@@ -1,0 +1,113 @@
+import { NavItem } from '../types/navigation';
+import { Timeframe } from '../types/market';
+
+export const APP_CONFIG = {
+  appName: 'India Market Workstation',
+  shortName: 'Market Desk',
+  version: '0.1.0-phase0',
+  currentPhase: 0,
+  timezone: 'Asia/Kolkata',
+  dateFormat: 'DD-MM-YYYY',
+  defaultApiBaseUrl: (import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000').replace(/\/$/, ''),
+  requestTimeoutMs: 8000,
+  maxRetryAttempts: 2,
+  clientCacheTtlMs: 10000,
+  healthPollIntervalMs: 30000,
+  safety: {
+    defaultTradingMode: 'PAPER' as const,
+    liveTradingEnabledByDefault: false,
+    allowOfflineStaleAsLive: false,
+  },
+  supportedTimeframes: ['1m', '3m', '5m', '15m', '30m', '1h', '4h', '1D', '1W', '1M'] as Timeframe[],
+} as const;
+
+export const NAVIGATION_ITEMS: NavItem[] = [
+  {
+    id: 'dashboard',
+    label: 'Dashboard',
+    shortLabel: 'Dashboard',
+    phase: 1,
+    description: 'Market overview, index strip, FII/DII flows, interactive chart and breadth summary.',
+    mobilePrimary: true,
+  },
+  {
+    id: 'markets',
+    label: 'Markets',
+    shortLabel: 'Markets',
+    phase: 1,
+    description: 'Broad NSE/BSE indices, GIFT NIFTY, India VIX, market breadth and session telemetry.',
+    mobilePrimary: true,
+  },
+  {
+    id: 'heatmap',
+    label: 'Heatmap',
+    shortLabel: 'Heatmap',
+    phase: 2,
+    description: 'Interactive NSE sectoral treemap, stock heatmaps and top movers drill-down.',
+  },
+  {
+    id: 'scanner',
+    label: 'Stock Scanner',
+    shortLabel: 'Scanner',
+    phase: 3,
+    description: 'Multi-factor VWAP, EMA 8/13, ORB, volume expansion and relative strength scanner.',
+  },
+  {
+    id: 'analysis',
+    label: 'Stock Analysis',
+    shortLabel: 'Analysis',
+    phase: 3,
+    description: 'Dedicated symbol workstation with multi-timeframe charts, S/R and scalping/intraday/swing playbooks.',
+  },
+  {
+    id: 'signals',
+    label: 'Trading Signals',
+    shortLabel: 'Signals',
+    phase: 4,
+    description: 'Rule-based multi-strategy signal engine with transparent quality scoring and rejection logs.',
+    mobilePrimary: true,
+  },
+  {
+    id: 'positions',
+    label: 'Positions',
+    shortLabel: 'Positions',
+    phase: 5,
+    description: 'Broker-like Paper Trading terminal, risk limits, kill switch and future Live adapter.',
+    mobilePrimary: true,
+  },
+  {
+    id: 'options',
+    label: 'Options',
+    shortLabel: 'Options',
+    phase: 6,
+    description: 'NSE Option Chain, PCR, Max Pain, OI buildup, Greeks and multi-leg payoff builder.',
+  },
+  {
+    id: 'backtesting',
+    label: 'Backtesting',
+    shortLabel: 'Backtest',
+    phase: 7,
+    description: 'Non-repainting strategy backtester with slippage, costs and SL/TP1/TP2/TP3 outcome tracking.',
+  },
+  {
+    id: 'news',
+    label: 'News & Events',
+    shortLabel: 'News',
+    phase: 8,
+    description: 'Categorised market news, RBI/policy calendars, corporate results and alert channels.',
+  },
+  {
+    id: 'analytics',
+    label: 'Analytics',
+    shortLabel: 'Analytics',
+    phase: 7,
+    description: 'Trade journal analytics, equity curve, strategy breakdown and P&L calendar.',
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
+    shortLabel: 'Settings',
+    phase: 0,
+    description: 'Data providers, API health, theme, backup/restore and workstation configuration.',
+  },
+];

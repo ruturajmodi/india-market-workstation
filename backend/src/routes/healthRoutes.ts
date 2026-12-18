@@ -1,0 +1,20 @@
+import { Router, Request, Response } from 'express';
+import { cacheService } from '../services/cacheService';
+import { providerRegistry } from '../services/providers/ProviderRegistry';
+import { serverConfig } from '../config/env';
+
+export const healthRouter = Router();
+
+healthRouter.get('/', (_req: Request, res: Response) => {
+  res.json({
+    ok: true,
+    service: 'india-market-workstation-backend',
+    version: '0.1.0',
+    phase: 0,
+    environment: serverConfig.nodeEnv,
+    serverTimeUtc: new Date().toISOString(),
+    defaultProvider: serverConfig.defaultProvider,
+    cache: cacheService.stats(),
+    providers: providerRegistry.listHealth(),
+  });
+});

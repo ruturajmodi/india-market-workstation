@@ -1,0 +1,37 @@
+import { useCallback, useEffect, useState } from 'react';
+import { localStorageService } from '../services/storage';
+import { apiHealthService } from '../services/apiHealthService';
+import { marketDataManager } from '../services/marketData';
+import { UserPreferences } from '../types/preferences';
+
+export function usePreferences() {
+  const [preferences, setPreferences] = useState<UserPreferences>(() =>
+    localStorageService.getPreferences()
+  );
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', preferences.theme);
+  }, [preferences.theme]);
+
+  useEffect(() => {
+    marketDataManager.configure({
+      apiBaseUrl: preferences.apiBaseUrlOverride,
+      activeProvider: preferences.activeProvider,
+    });
+    apiHealthService.setApiBaseUrl(preferences.apiBaseUrlOverride);
+  }, [preferences.apiBaseUrlOverride, preferences.activeProvider]);
+
+  const updatePreferences = useCallback((patch: Partial<UserPreferences>) => {
+    const updated = localStorageService.savePreferences(patch);
+    setPreferences(updated);
+    return updated;
+  }, []);
+
+  const resetPreferences = useCallback(() => {
+    const fresh = localStorageService.resetPreferences();
+    setPreferences(fresh);
+    return fresh;
+  }, []);
+
+  return { preferences, updatePreferences, resetPreferences };
+}
