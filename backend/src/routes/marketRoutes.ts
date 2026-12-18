@@ -3,6 +3,7 @@ import { cacheService } from '../services/cacheService';
 import { buildHeatmapSnapshot } from '../services/heatmapService';
 import { buildMarketOverview, fetchOfficialNseFiiDii } from '../services/marketOverviewService';
 import { providerRegistry } from '../services/providers/ProviderRegistry';
+import { fetchOptionChainFromBroker } from '../services/optionsService';
 import { buildScannerDataset } from '../services/scannerService';
 
 export const marketRouter = Router();
@@ -185,6 +186,25 @@ marketRouter.get('/fii-dii', async (_req: Request, res: Response, next: NextFunc
     const data = await fetchOfficialNseFiiDii();
     cacheService.set(cacheKey, data, 300);
     res.json({ ok: true, cached: false, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+marketRouter.get('/option-chain/:symbol', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const symbol = decodeURIComponent(req.params.symbol).toUpperCase().trim();
+    const expiry = typeof req.query.expiry === 'string' ? req.query.expiry.trim() : undefined;
+    const cacheKey = `option-chain:${symbol}:${expiry || 'nearest'}`;
+    const cached = cacheService.get(cacheKey);
+    if (cached) {
+      res.json({ ok: true, cached: true, cachedAt: cached.cachedAt, data: cached.data });
+      return;
+    }
+
+    const chain = await fetchOptionChainFromBroker(symbol, expiry);
+    cacheService.set(cacheKey, chain, 15);
+    res.json({ ok: true, cached: false, data: chain });
   } catch (error) {
     next(error);
   }

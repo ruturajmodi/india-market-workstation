@@ -9,6 +9,7 @@ import {
   ScannerDatasetResponse,
   Timeframe,
 } from '../../types/market';
+import { OptionChainSnapshot } from '../../types/options';
 import { IMarketDataAdapter } from './MarketDataAdapter';
 
 export class BackendProxyAdapter implements IMarketDataAdapter {
@@ -148,6 +149,17 @@ export class BackendProxyAdapter implements IMarketDataAdapter {
 
     const res = await this.fetchJson<{ ok: boolean; cached?: boolean; data: ScannerDatasetResponse }>(
       `/api/market/scanner?${params.toString()}`
+    );
+    return {
+      ...res.data,
+      freshness: res.cached && res.data.available ? 'CACHED' : res.data.freshness,
+    };
+  }
+
+  public async getOptionChain(symbol: string, expiryDate?: string): Promise<OptionChainSnapshot> {
+    const query = expiryDate ? `?expiry=${encodeURIComponent(expiryDate)}` : '';
+    const res = await this.fetchJson<{ ok: boolean; cached?: boolean; data: OptionChainSnapshot }>(
+      `/api/market/option-chain/${encodeURIComponent(symbol)}${query}`
     );
     return {
       ...res.data,

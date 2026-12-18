@@ -2,12 +2,13 @@ import { openDB, DBSchema, IDBPDatabase } from 'idb';
 import { APP_CONFIG, DEFAULT_INDEX_CARDS } from '../../config/appConfig';
 import { ChartDrawingLine, FiiDiiDayEntry, IndexCardConfig, SavedCustomScan } from '../../types/market';
 import { StorageBackupPayload, WatchlistRecord } from '../../types/preferences';
+import { SavedOptionStrategy } from '../../types/options';
 import { TradingSignal } from '../../types/signals';
 import { PaperOrder, PaperPosition, TradeJournalEntry } from '../../types/trading';
 import { localStorageService } from './localStorageService';
 
 export const DB_NAME = 'india_market_workstation_db';
-export const DB_SCHEMA_VERSION = 5;
+export const DB_SCHEMA_VERSION = 6;
 
 interface WorkstationDB extends DBSchema {
   watchlists: {
@@ -33,6 +34,10 @@ interface WorkstationDB extends DBSchema {
   tradingSignals: {
     key: string;
     value: TradingSignal;
+  };
+  savedOptionStrategies: {
+    key: string;
+    value: SavedOptionStrategy;
   };
   paperOrders: {
     key: string;
@@ -96,6 +101,9 @@ function getDb(): Promise<IDBPDatabase<WorkstationDB>> {
         }
         if (!db.objectStoreNames.contains('tradingSignals')) {
           db.createObjectStore('tradingSignals', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('savedOptionStrategies')) {
+          db.createObjectStore('savedOptionStrategies', { keyPath: 'id' });
         }
         if (!db.objectStoreNames.contains('paperOrders')) {
           db.createObjectStore('paperOrders', { keyPath: 'id' });
@@ -273,6 +281,23 @@ export const indexedDbService = {
     await db.clear('tradingSignals');
   },
 
+  // --- Phase 6 Saved Option Strategies ---
+  async getSavedOptionStrategies(): Promise<SavedOptionStrategy[]> {
+    const db = await getDb();
+    const all = await db.getAll('savedOptionStrategies');
+    return all.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  },
+
+  async saveOptionStrategy(strategy: SavedOptionStrategy): Promise<void> {
+    const db = await getDb();
+    await db.put('savedOptionStrategies', { ...strategy, updatedAt: new Date().toISOString() });
+  },
+
+  async deleteOptionStrategy(id: string): Promise<void> {
+    const db = await getDb();
+    await db.delete('savedOptionStrategies', id);
+  },
+
   // --- Phase 5 Paper Trading & Trade Journal Methods ---
   async getPaperOrders(): Promise<PaperOrder[]> {
     const db = await getDb();
@@ -357,6 +382,7 @@ export const indexedDbService = {
       chartDrawings: await db.count('chartDrawings'),
       customScans: await db.count('customScans'),
       tradingSignals: await db.count('tradingSignals'),
+      savedOptionStrategies: await db.count('savedOptionStrategies'),
       paperOrders: await db.count('paperOrders'),
       paperTrades: await db.count('paperTrades'),
       paperPositions: await db.count('paperPositions'),
@@ -380,6 +406,7 @@ export const indexedDbService = {
         chartDrawings: await db.getAll('chartDrawings'),
         customScans: await db.getAll('customScans'),
         tradingSignals: await db.getAll('tradingSignals'),
+        savedOptionStrategies: await db.getAll('savedOptionStrategies'),
         paperOrders: await db.getAll('paperOrders'),
         paperTrades: await db.getAll('paperTrades'),
         paperPositions: await db.getAll('paperPositions'),
@@ -408,6 +435,7 @@ export const indexedDbService = {
         'chartDrawings',
         'customScans',
         'tradingSignals',
+        'savedOptionStrategies',
         'paperOrders',
         'paperTrades',
         'paperPositions',
@@ -461,6 +489,14 @@ export const indexedDbService = {
       for (const item of payload.stores.tradingSignals) {
         if (item?.id) {
           await tx.objectStore('tradingSignals').put(item);
+          restoredRecords += 1;
+        }
+      }
+    }
+    if (Array.isArray(payload.stores.savedOptionStrategies)) {
+      for (const item of payload.stores.savedOptionStrategies) {
+        if (item?.id) {
+          await tx.objectStore('savedOptionStrategies').put(item);
           restoredRecords += 1;
         }
       }

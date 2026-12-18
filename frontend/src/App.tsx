@@ -9,6 +9,7 @@ import { AppShell } from './components/layout/AppShell';
 import { DashboardPage } from './pages/DashboardPage';
 import { HeatmapPage } from './pages/HeatmapPage';
 import { MarketsPage } from './pages/MarketsPage';
+import { OptionsPage } from './pages/OptionsPage';
 import { PhaseShellPage } from './pages/PhaseShellPage';
 import { PositionsPage } from './pages/PositionsPage';
 import { ScannerPage } from './pages/ScannerPage';
@@ -146,6 +147,18 @@ export const App: React.FC = () => {
           isOnline={isOnline}
           onOpenSignalChart={handleOpenSignalChart}
           onPaperTradeSignal={handlePaperTradeSignal}
+          onNavigate={setActiveRoute}
+        />
+      );
+    }
+
+    if (activeRoute === 'options') {
+      return (
+        <OptionsPage
+          preferences={preferences}
+          onUpdatePreferences={updatePreferences}
+          apiHealth={health}
+          isOnline={isOnline}
           onNavigate={setActiveRoute}
         />
       );

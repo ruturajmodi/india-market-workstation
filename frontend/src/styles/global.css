@@ -1974,3 +1974,312 @@ textarea {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+
+/* =========================================================
+   PHASE 6 — OPTIONS CHAIN, MAX PAIN & PAYOFF BUILDER
+   ========================================================= */
+.oc-scroll-box {
+  max-height: 540px;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.oc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.oc-table th,
+.oc-table td {
+  padding: 6px 7px;
+  text-align: right;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.oc-table thead th {
+  position: sticky;
+  top: 26px;
+  background: var(--bg-surface-subtle);
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  z-index: 3;
+}
+
+.oc-table thead tr.oc-group-head th {
+  top: 0;
+  height: 26px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  z-index: 4;
+}
+
+.oc-ce-header {
+  background: var(--market-down-bg) !important;
+  color: var(--market-down) !important;
+}
+
+.oc-pe-header {
+  background: var(--market-up-bg) !important;
+  color: var(--market-up) !important;
+}
+
+.oc-strike-header,
+.oc-strike-col {
+  text-align: center !important;
+  background: var(--bg-surface-hover) !important;
+  border-left: 1px solid var(--border-strong);
+  border-right: 1px solid var(--border-strong);
+  min-width: 76px;
+}
+
+.oc-itm {
+  background: rgba(30, 64, 175, 0.055);
+}
+
+[data-theme='dark'] .oc-itm {
+  background: rgba(59, 130, 246, 0.11);
+}
+
+.oc-atm-row td {
+  border-top: 2px solid var(--accent-primary);
+  border-bottom: 2px solid var(--accent-primary);
+  font-weight: 600;
+}
+
+.oc-atm-pill {
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--accent-primary);
+  color: #ffffff;
+  margin-top: 2px;
+}
+
+.oc-hl-oi {
+  box-shadow: inset 0 0 0 1.5px var(--status-warn);
+  font-weight: 700;
+}
+
+.oc-hl-choi {
+  box-shadow: inset 0 0 0 1.5px var(--status-info);
+  font-weight: 700;
+}
+
+.oc-hl-vol {
+  background: var(--status-info-bg) !important;
+  font-weight: 700;
+}
+
+.oc-oi-cell {
+  position: relative;
+  min-width: 72px;
+}
+
+.oc-oi-wrap {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.oc-oi-wrap.pe {
+  justify-content: flex-start;
+}
+
+.oc-oi-wrap > span {
+  position: relative;
+  z-index: 1;
+}
+
+.oc-oi-bar {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  border-radius: 2px;
+  opacity: 0.22;
+}
+
+.oc-oi-bar.ce {
+  right: 0;
+  background: var(--market-down);
+}
+
+.oc-oi-bar.pe {
+  left: 0;
+  background: var(--market-up);
+}
+
+.oc-ltp-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.oc-ltp-btn:hover,
+.oc-ltp-btn.active {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #ffffff;
+}
+
+.oc-leg-btns {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.oc-mini-act {
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  padding: 1px 5px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  background: var(--bg-surface);
+}
+
+.oc-mini-act.buy:hover {
+  background: var(--market-up);
+  border-color: var(--market-up);
+  color: #ffffff;
+}
+
+.oc-mini-act.sell:hover {
+  background: var(--market-down);
+  border-color: var(--market-down);
+  color: #ffffff;
+}
+
+.oc-tag {
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.oc-tag.atm { background: var(--accent-primary); color: #ffffff; }
+.oc-tag.itm { background: rgba(30, 64, 175, 0.12); color: var(--accent-primary); }
+.oc-tag.max-oi { border: 1.5px solid var(--status-warn); color: var(--status-warn); }
+.oc-tag.max-choi { border: 1.5px solid var(--status-info); color: var(--status-info); }
+.oc-tag.sig-vol { background: var(--status-info-bg); color: var(--status-info); }
+
+/* Options Analysis — Buildup & Max Pain Chart */
+.buildup-pill-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.buildup-stat {
+  padding: 7px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 10.5px;
+}
+
+.buildup-stat strong {
+  font-size: 14px;
+}
+
+.maxpain-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 170px;
+  padding-top: 8px;
+  overflow-x: auto;
+}
+
+.maxpain-col {
+  flex: 1 0 26px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.maxpain-bar-track {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+
+.maxpain-bar-fill {
+  width: 100%;
+  border-radius: 3px 3px 0 0;
+  background: var(--border-strong);
+}
+
+.maxpain-bar-fill.mp {
+  background: var(--market-up);
+}
+
+.maxpain-bar-fill.atm {
+  background: var(--accent-primary);
+}
+
+.maxpain-label {
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+
+.maxpain-label.mp {
+  color: var(--market-up);
+  font-weight: 700;
+}
+
+/* Strategy Builder Legs & Payoff SVG */
+.strategy-legs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.strategy-leg-row {
+  display: grid;
+  grid-template-columns: auto 1fr 78px 108px 135px auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+}
+
+.payoff-svg {
+  width: 100%;
+  height: auto;
+  max-height: 300px;
+  display: block;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+}
+
+@media (max-width: 768px) {
+  .buildup-pill-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .strategy-leg-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

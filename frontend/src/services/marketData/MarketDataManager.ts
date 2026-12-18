@@ -10,6 +10,7 @@ import {
   Timeframe,
 } from '../../types/market';
 import { errorService } from '../errorService';
+import { OptionChainSnapshot } from '../../types/options';
 import { BackendProxyAdapter } from './BackendProxyAdapter';
 
 interface MemoryCacheEntry<T> {
@@ -205,6 +206,28 @@ class MarketDataManager {
       this.adapter.getScannerDataset(timeframe, symbols, this.activeProvider)
     );
     this.cache.set(key, { value: data, expiresAt: Date.now() + 25000 });
+    return data;
+  }
+
+  public async getOptionChain(
+    symbol: string,
+    expiryDate?: string,
+    bypassCache = false
+  ): Promise<OptionChainSnapshot> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error('Offline mode active: option chain data unavailable.');
+    }
+
+    const key = `optchain:${symbol}:${expiryDate || 'nearest'}`;
+    if (!bypassCache) {
+      const hit = this.cache.get(key) as MemoryCacheEntry<OptionChainSnapshot> | undefined;
+      if (hit && hit.expiresAt > Date.now()) {
+        return { ...hit.value, freshness: 'CACHED' };
+      }
+    }
+
+    const data = await this.executeWithRetry(() => this.adapter.getOptionChain(symbol, expiryDate));
+    this.cache.set(key, { value: data, expiresAt: Date.now() + 15000 });
     return data;
   }
 

@@ -9,6 +9,7 @@ import {
   Timeframe,
   TopMoverPanelConfig,
 } from './market';
+import { SavedOptionStrategy } from './options';
 import { SignalEngineConfig, TradingSignal } from './signals';
 import {
   AutoPaperStrategyRule,
@@ -62,6 +63,7 @@ export interface StorageBackupPayload {
     chartDrawings?: ChartDrawingLine[];
     customScans?: SavedCustomScan[];
     tradingSignals?: TradingSignal[];
+    savedOptionStrategies?: SavedOptionStrategy[];
     paperOrders?: PaperOrder[];
     paperTrades: Record<string, unknown>[];
     paperPositions: PaperPosition[];
