@@ -1,4 +1,5 @@
 import { APP_CONFIG, DEFAULT_INDICATOR_SETTINGS, DEFAULT_TOP_MOVER_PANELS } from '../../config/appConfig';
+import { DEFAULT_SIGNAL_ENGINE_CONFIG } from '../../config/strategyLibrary';
 import { UserPreferences } from '../../types/preferences';
 
 const PREFS_KEY = 'imw_user_preferences_v1';
@@ -15,6 +16,10 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   indicatorSettings: { ...DEFAULT_INDICATOR_SETTINGS },
   heatmapViewMode: 'treemap',
   topMoverPanels: DEFAULT_TOP_MOVER_PANELS.map((p) => ({ ...p })),
+  signalEngineConfig: {
+    ...DEFAULT_SIGNAL_ENGINE_CONFIG,
+    enabledStrategies: [...DEFAULT_SIGNAL_ENGINE_CONFIG.enabledStrategies],
+  },
   demoModeEnabled: false,
   tradingMode: APP_CONFIG.safety.defaultTradingMode,
   liveBrokerAuthorized: false,
@@ -40,6 +45,15 @@ export const localStorageService = {
           Array.isArray(parsed.topMoverPanels) && parsed.topMoverPanels.length > 0
             ? parsed.topMoverPanels
             : DEFAULT_PREFERENCES.topMoverPanels.map((p) => ({ ...p })),
+        signalEngineConfig: {
+          ...DEFAULT_SIGNAL_ENGINE_CONFIG,
+          ...(parsed.signalEngineConfig || {}),
+          enabledStrategies:
+            Array.isArray(parsed.signalEngineConfig?.enabledStrategies) &&
+            parsed.signalEngineConfig.enabledStrategies.length > 0
+              ? parsed.signalEngineConfig.enabledStrategies
+              : [...DEFAULT_SIGNAL_ENGINE_CONFIG.enabledStrategies],
+        },
         tradingMode: parsed.liveBrokerAuthorized && parsed.tradingMode === 'LIVE' ? 'LIVE' : 'PAPER',
       };
     } catch {
@@ -55,6 +69,10 @@ export const localStorageService = {
       indicatorSettings: {
         ...current.indicatorSettings,
         ...(next.indicatorSettings || {}),
+      },
+      signalEngineConfig: {
+        ...current.signalEngineConfig,
+        ...(next.signalEngineConfig || {}),
       },
     };
     if (!merged.liveBrokerAuthorized) {

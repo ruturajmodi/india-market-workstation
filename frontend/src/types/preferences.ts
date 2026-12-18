@@ -9,6 +9,7 @@ import {
   Timeframe,
   TopMoverPanelConfig,
 } from './market';
+import { SignalEngineConfig, TradingSignal } from './signals';
 
 export type ThemeMode = 'light' | 'dark';
 export type TradingMode = 'PAPER' | 'LIVE';
@@ -25,6 +26,7 @@ export interface UserPreferences {
   indicatorSettings: IndicatorSettings;
   heatmapViewMode: HeatmapViewMode;
   topMoverPanels: TopMoverPanelConfig[];
+  signalEngineConfig: SignalEngineConfig;
   demoModeEnabled: boolean;
   tradingMode: TradingMode;
   liveBrokerAuthorized: boolean;
@@ -48,6 +50,7 @@ export interface StorageBackupPayload {
     fiiDiiEntries?: FiiDiiDayEntry[];
     chartDrawings?: ChartDrawingLine[];
     customScans?: SavedCustomScan[];
+    tradingSignals?: TradingSignal[];
     paperTrades: Record<string, unknown>[];
     paperPositions: Record<string, unknown>[];
     tradeJournal: Record<string, unknown>[];

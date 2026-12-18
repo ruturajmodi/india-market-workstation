@@ -2,10 +2,11 @@ import { openDB, DBSchema, IDBPDatabase } from 'idb';
 import { APP_CONFIG, DEFAULT_INDEX_CARDS } from '../../config/appConfig';
 import { ChartDrawingLine, FiiDiiDayEntry, IndexCardConfig, SavedCustomScan } from '../../types/market';
 import { StorageBackupPayload, WatchlistRecord } from '../../types/preferences';
+import { TradingSignal } from '../../types/signals';
 import { localStorageService } from './localStorageService';
 
 export const DB_NAME = 'india_market_workstation_db';
-export const DB_SCHEMA_VERSION = 3;
+export const DB_SCHEMA_VERSION = 4;
 
 interface WorkstationDB extends DBSchema {
   watchlists: {
@@ -27,6 +28,10 @@ interface WorkstationDB extends DBSchema {
   customScans: {
     key: string;
     value: SavedCustomScan;
+  };
+  tradingSignals: {
+    key: string;
+    value: TradingSignal;
   };
   paperTrades: {
     key: string;
@@ -69,7 +74,6 @@ function getDb(): Promise<IDBPDatabase<WorkstationDB>> {
   if (!dbPromise) {
     dbPromise = openDB<WorkstationDB>(DB_NAME, DB_SCHEMA_VERSION, {
       upgrade(db) {
-        // Additive non-destructive migrations preserve all user data across updates
         if (!db.objectStoreNames.contains('watchlists')) {
           db.createObjectStore('watchlists', { keyPath: 'id' });
         }
@@ -84,6 +88,9 @@ function getDb(): Promise<IDBPDatabase<WorkstationDB>> {
         }
         if (!db.objectStoreNames.contains('customScans')) {
           db.createObjectStore('customScans', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('tradingSignals')) {
+          db.createObjectStore('tradingSignals', { keyPath: 'id' });
         }
         if (!db.objectStoreNames.contains('paperTrades')) {
           db.createObjectStore('paperTrades', { keyPath: 'id' });
@@ -243,6 +250,30 @@ export const indexedDbService = {
     await db.delete('customScans', id);
   },
 
+  async getTradingSignals(): Promise<TradingSignal[]> {
+    const db = await getDb();
+    const all = await db.getAll('tradingSignals');
+    return all.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  },
+
+  async saveTradingSignal(signal: TradingSignal): Promise<void> {
+    const db = await getDb();
+    await db.put('tradingSignals', {
+      ...signal,
+      updatedAt: new Date().toISOString(),
+    });
+  },
+
+  async deleteTradingSignal(id: string): Promise<void> {
+    const db = await getDb();
+    await db.delete('tradingSignals', id);
+  },
+
+  async clearTradingSignals(): Promise<void> {
+    const db = await getDb();
+    await db.clear('tradingSignals');
+  },
+
   async getStoreCounts(): Promise<Record<string, number>> {
     const db = await getDb();
     return {
@@ -251,6 +282,7 @@ export const indexedDbService = {
       fiiDiiEntries: await db.count('fiiDiiEntries'),
       chartDrawings: await db.count('chartDrawings'),
       customScans: await db.count('customScans'),
+      tradingSignals: await db.count('tradingSignals'),
       paperTrades: await db.count('paperTrades'),
       paperPositions: await db.count('paperPositions'),
       tradeJournal: await db.count('tradeJournal'),
@@ -272,6 +304,7 @@ export const indexedDbService = {
         fiiDiiEntries: await db.getAll('fiiDiiEntries'),
         chartDrawings: await db.getAll('chartDrawings'),
         customScans: await db.getAll('customScans'),
+        tradingSignals: await db.getAll('tradingSignals'),
         paperTrades: await db.getAll('paperTrades'),
         paperPositions: await db.getAll('paperPositions'),
         tradeJournal: await db.getAll('tradeJournal'),
@@ -298,6 +331,7 @@ export const indexedDbService = {
         'fiiDiiEntries',
         'chartDrawings',
         'customScans',
+        'tradingSignals',
         'paperTrades',
         'paperPositions',
         'tradeJournal',
@@ -342,6 +376,14 @@ export const indexedDbService = {
       for (const item of payload.stores.customScans) {
         if (item?.id) {
           await tx.objectStore('customScans').put(item);
+          restoredRecords += 1;
+        }
+      }
+    }
+    if (Array.isArray(payload.stores.tradingSignals)) {
+      for (const item of payload.stores.tradingSignals) {
+        if (item?.id) {
+          await tx.objectStore('tradingSignals').put(item);
           restoredRecords += 1;
         }
       }

@@ -5,11 +5,13 @@ import {
   BookmarkCheck,
   BookmarkPlus,
   Calculator,
+  ClipboardList,
   ExternalLink,
   FlaskConical,
   Newspaper,
   Plus,
   RefreshCw,
+  X,
 } from 'lucide-react';
 import { NSE_SECTOR_MAP, NSE_STOCKS, NSE_STOCK_MAP } from '../config/nseUniverse';
 import { formatIstTimestamp } from '../config/marketHours';
@@ -20,30 +22,36 @@ import {
   ChartDrawingLine,
   IndicatorId,
   IndicatorSettings,
+  MarketSessionInfo,
   NormalizedQuote,
   StockPlaybookSection,
   Timeframe,
 } from '../types/market';
 import { NavRouteId } from '../types/navigation';
 import { UserPreferences, WatchlistRecord } from '../types/preferences';
+import { TradingSignal } from '../types/signals';
 import { buildDemoBatchQuotes, buildDemoCandles } from '../utils/demoMarketData';
 import { formatCrores, formatIndianVolume } from '../utils/heatmapAnalytics';
 import { generateChartSignalMarkers } from '../utils/scannerEngine';
+import { evaluateSignalEngine } from '../utils/signalEngine';
 import {
   buildStockPlaybooks,
   computeSupportResistanceLevels,
   computeTechnicalSnapshot,
-  evaluateQuickSignals,
 } from '../utils/stockAnalysisEngine';
 import { Card } from '../components/common/Card';
 import { EmptyState } from '../components/common/EmptyState';
 import { Modal } from '../components/common/Modal';
 import { StatusBadge, freshnessToTone } from '../components/common/StatusBadge';
 import { MarketChartPanel } from '../components/dashboard/MarketChartPanel';
+import { SignalDetailModal } from '../components/signals/SignalDetailModal';
 
 interface StockAnalysisPageProps {
   symbol: string;
-  returnRoute: 'scanner' | 'heatmap' | 'dashboard';
+  returnRoute: 'scanner' | 'heatmap' | 'dashboard' | 'signals';
+  focusedSignal: TradingSignal | null;
+  onClearFocusedSignal: () => void;
+  sessionInfo: MarketSessionInfo;
   preferences: UserPreferences;
   onUpdatePreferences: (patch: Partial<UserPreferences>) => void;
   isOnline: boolean;
@@ -53,6 +61,9 @@ interface StockAnalysisPageProps {
 export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
   symbol,
   returnRoute,
+  focusedSignal,
+  onClearFocusedSignal,
+  sessionInfo,
   preferences,
   onUpdatePreferences,
   isOnline,
@@ -63,15 +74,12 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeHorizon, setActiveHorizon] = useState<StockPlaybookSection['horizon']>('INTRADAY');
+  const [auditSignal, setAuditSignal] = useState<TradingSignal | null>(null);
 
-  // Risk/Reward calculator inputs
   const [capitalStr, setCapitalStr] = useState('100000');
   const [riskPctStr, setRiskPctStr] = useState('1');
 
-  // Persisted Chart Drawings per symbol
   const [drawings, setDrawings] = useState<ChartDrawingLine[]>([]);
-
-  // Watchlist modal state
   const [watchlists, setWatchlists] = useState<WatchlistRecord[]>([]);
   const [wlModalOpen, setWlModalOpen] = useState(false);
   const [newWlName, setNewWlName] = useState('');
@@ -80,6 +88,9 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
   const stockMeta = NSE_STOCK_MAP[symbol];
   const sectorMeta = stockMeta ? NSE_SECTOR_MAP[stockMeta.sectorId] : null;
   const allStockSymbols = useMemo(() => NSE_STOCKS.map((s) => s.symbol), []);
+
+  const activeFocusedSignal =
+    focusedSignal && focusedSignal.symbol === symbol ? focusedSignal : null;
 
   const loadLocalAssets = useCallback(async () => {
     try {
@@ -145,7 +156,6 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
   const candles = candlesData?.candles || [];
   const techSnapshot = useMemo(() => computeTechnicalSnapshot(candles), [candles]);
   const srLevels = useMemo(() => computeSupportResistanceLevels(candles), [candles]);
-  const quickSignals = useMemo(() => evaluateQuickSignals(candles, techSnapshot), [candles, techSnapshot]);
   const playbooks = useMemo(() => buildStockPlaybooks(candles, techSnapshot), [candles, techSnapshot]);
   const signalMarkers = useMemo(
     () =>
@@ -157,16 +167,56 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
     [candles, preferences.indicatorSettings.supertrendAtrPeriod, preferences.indicatorSettings.supertrendMultiplier]
   );
 
+  // Evaluate full Phase 4 11-strategy signal engine on this symbol's loaded candles
+  const engineSignalsForSymbol = useMemo(() => {
+    if (!quote || candles.length < 30) return [];
+    return evaluateSignalEngine({
+      items: [
+        {
+          symbol,
+          name: stockMeta?.name || symbol,
+          sectorId: stockMeta?.sectorId || 'OTHER',
+          sectorName: sectorMeta?.name || 'NSE Equity',
+          isFno: Boolean(stockMeta?.isFno),
+          universes: stockMeta?.universes || ['NIFTY_500'],
+          avgVolume: stockMeta?.avgVolume || 1000000,
+          quote,
+          candles,
+        },
+      ],
+      timeframe: preferences.defaultTimeframe,
+      benchmarkChangePercent: 0.64,
+      sessionInfo,
+      config: preferences.signalEngineConfig,
+      isDemoMode: preferences.demoModeEnabled,
+    });
+  }, [
+    quote,
+    candles,
+    symbol,
+    stockMeta,
+    sectorMeta,
+    preferences.defaultTimeframe,
+    preferences.signalEngineConfig,
+    preferences.demoModeEnabled,
+    sessionInfo,
+  ]);
+
   const activePlaybook = playbooks.find((p) => p.horizon === activeHorizon) || playbooks[0];
 
-  // Risk/Reward Position Sizing calculation from active playbook (or ATR fallback when waiting)
   const riskPlan = useMemo(() => {
     const capital = Math.max(0, Number(capitalStr) || 0);
     const riskPct = Math.max(0.1, Math.min(10, Number(riskPctStr) || 1));
     const maxRiskRs = (capital * riskPct) / 100;
-    const entry = techSnapshot.lastClose ?? quote?.lastPrice ?? null;
 
-    if (entry === null || activePlaybook.status !== 'READY' || activePlaybook.stopLoss === null) {
+    // Prefer focused Phase 4 signal if opened from Signals page; otherwise use active Playbook
+    const entry = activeFocusedSignal?.entryPrice ?? techSnapshot.lastClose ?? quote?.lastPrice ?? null;
+    const sl = activeFocusedSignal?.stopLoss ?? (activePlaybook.status === 'READY' ? activePlaybook.stopLoss : null);
+    const t1 = activeFocusedSignal?.target1 ?? activePlaybook.target1;
+    const t2 = activeFocusedSignal?.target2 ?? activePlaybook.target2;
+    const t3 = activeFocusedSignal?.target3 ?? activePlaybook.target3;
+
+    if (entry === null || sl === null) {
       return {
         valid: false,
         maxRiskRs,
@@ -181,7 +231,6 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
       };
     }
 
-    const sl = activePlaybook.stopLoss;
     const riskPerShare = Math.abs(entry - sl);
     if (riskPerShare <= 0) {
       return {
@@ -202,9 +251,9 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
     const maxAffordableQty = entry > 0 ? Math.floor(capital / entry) : qtyByRisk;
     const qty = Math.max(0, Math.min(qtyByRisk, maxAffordableQty));
     const capitalRequired = Number((qty * entry).toFixed(2));
-    const t1Profit = activePlaybook.target1 !== null ? Number((Math.abs(activePlaybook.target1 - entry) * qty).toFixed(2)) : 0;
-    const t2Profit = activePlaybook.target2 !== null ? Number((Math.abs(activePlaybook.target2 - entry) * qty).toFixed(2)) : 0;
-    const t3Profit = activePlaybook.target3 !== null ? Number((Math.abs(activePlaybook.target3 - entry) * qty).toFixed(2)) : 0;
+    const t1Profit = t1 !== null ? Number((Math.abs(t1 - entry) * qty).toFixed(2)) : 0;
+    const t2Profit = t2 !== null ? Number((Math.abs(t2 - entry) * qty).toFixed(2)) : 0;
+    const t3Profit = t3 !== null ? Number((Math.abs(t3 - entry) * qty).toFixed(2)) : 0;
 
     return {
       valid: true,
@@ -218,7 +267,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
       t2Profit,
       t3Profit,
     };
-  }, [capitalStr, riskPctStr, techSnapshot.lastClose, quote?.lastPrice, activePlaybook]);
+  }, [capitalStr, riskPctStr, activeFocusedSignal, techSnapshot.lastClose, quote?.lastPrice, activePlaybook]);
 
   const isInAnyWatchlist = useMemo(
     () => watchlists.some((w) => w.symbols.includes(symbol)),
@@ -273,7 +322,9 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
   const freshness = quote?.freshness || candlesData?.freshness || 'UNAVAILABLE';
   const tradedValueCr = quote ? Number(((quote.lastPrice * quote.volume) / 1e7).toFixed(2)) : null;
   const backLabel =
-    returnRoute === 'scanner'
+    returnRoute === 'signals'
+      ? 'Back to Signals'
+      : returnRoute === 'scanner'
       ? 'Back to Scanner'
       : returnRoute === 'heatmap'
       ? 'Back to Heatmap'
@@ -293,7 +344,10 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
             className="select"
             style={{ width: 'auto', minWidth: 175, padding: '5px 8px', fontWeight: 600 }}
             value={symbol}
-            onChange={(e) => onUpdatePreferences({ selectedAnalysisSymbol: e.target.value })}
+            onChange={(e) => {
+              onClearFocusedSignal();
+              onUpdatePreferences({ selectedAnalysisSymbol: e.target.value });
+            }}
             aria-label="Select stock for analysis"
           >
             {Array.from(new Set([symbol, ...allStockSymbols])).map((s) => (
@@ -337,9 +391,79 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
         <div className="demo-callout" role="status">
           <AlertTriangle size={15} style={{ flexShrink: 0 }} />
           <span>
-            <strong>DEMO DATA ACTIVE:</strong> Price, candles, support/resistance lines, signal markers, risk sizing, and playbooks for {symbol} are calculated from synthetic DEMO bars.
+            <strong>DEMO DATA ACTIVE:</strong> Price, candles, support/resistance lines, 11-strategy signals, risk sizing, and playbooks for {symbol} are calculated from synthetic DEMO bars.
           </span>
         </div>
+      ) : null}
+
+      {/* Focused Signal Playbook Card (shown when clicking a signal from SignalsPage) */}
+      {activeFocusedSignal ? (
+        <Card
+          title={`Selected Signal Playbook — ${activeFocusedSignal.strategyName}`}
+          subtitle={`Signal TF: ${activeFocusedSignal.signalTimeframe} · Confirm TF: ${activeFocusedSignal.confirmationTimeframe} · Entry, SL & T1–T3 lines plotted on chart below`}
+          headerRight={
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <StatusBadge
+                label={activeFocusedSignal.direction}
+                tone={activeFocusedSignal.direction === 'BULLISH' ? 'positive' : 'negative'}
+              />
+              <StatusBadge
+                label={`Score ${activeFocusedSignal.qualityScore}/100 (${activeFocusedSignal.qualityGrade})`}
+                tone="info"
+              />
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setAuditSignal(activeFocusedSignal)}
+              >
+                <ClipboardList size={12} /> Full 10-Point Audit
+              </button>
+              <button
+                type="button"
+                className="btn-icon"
+                onClick={onClearFocusedSignal}
+                aria-label="Clear focused signal overlay"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          }
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="signal-levels-grid mono">
+              <div className="signal-level-cell">
+                <span className="signal-level-label">Entry Zone</span>
+                <strong>
+                  ₹{activeFocusedSignal.entryZoneLow.toFixed(2)} – ₹{activeFocusedSignal.entryZoneHigh.toFixed(2)}
+                </strong>
+              </div>
+              <div className="signal-level-cell">
+                <span className="signal-level-label">Stop-Loss ({activeFocusedSignal.riskPercent}%)</span>
+                <strong className="text-down">₹{activeFocusedSignal.stopLoss.toFixed(2)}</strong>
+              </div>
+              <div className="signal-level-cell">
+                <span className="signal-level-label">Target 1 (1:{activeFocusedSignal.rrT1})</span>
+                <strong className="text-up">₹{activeFocusedSignal.target1.toFixed(2)}</strong>
+              </div>
+              <div className="signal-level-cell">
+                <span className="signal-level-label">Target 2 (1:{activeFocusedSignal.rrT2})</span>
+                <strong className="text-up">₹{activeFocusedSignal.target2.toFixed(2)}</strong>
+              </div>
+              <div className="signal-level-cell">
+                <span className="signal-level-label">Target 3 (1:{activeFocusedSignal.rrT3})</span>
+                <strong className="text-up">₹{activeFocusedSignal.target3.toFixed(2)}</strong>
+              </div>
+              <div className="signal-level-cell">
+                <span className="signal-level-label">Status</span>
+                <strong>{activeFocusedSignal.status}</strong>
+              </div>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              <strong>Exit Plan:</strong> {activeFocusedSignal.exitCondition} · <strong>Invalidation:</strong>{' '}
+              {activeFocusedSignal.invalidationRule}
+            </div>
+          </div>
+        </Card>
       ) : null}
 
       {/* Stock Price & Metadata Header Card */}
@@ -388,7 +512,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
         </div>
       </Card>
 
-      {/* Expandable Interactive Chart with S/R Lines, Signal Markers, Drawings & Indicator Settings */}
+      {/* Expandable Interactive Chart with S/R Lines, Signal Markers, Drawings & Focused Signal Plan */}
       <MarketChartPanel
         symbol={symbol}
         availableSymbols={allStockSymbols}
@@ -399,7 +523,10 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
         loading={loading}
         error={error}
         theme={preferences.theme}
-        onChangeSymbol={(sym) => onUpdatePreferences({ selectedAnalysisSymbol: sym })}
+        onChangeSymbol={(sym) => {
+          onClearFocusedSignal();
+          onUpdatePreferences({ selectedAnalysisSymbol: sym });
+        }}
         onChangeTimeframe={(tf: Timeframe) => onUpdatePreferences({ defaultTimeframe: tf })}
         onToggleIndicator={handleToggleIndicator}
         onUpdateIndicatorSettings={(next: IndicatorSettings) =>
@@ -411,6 +538,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
         onAddDrawing={handleAddDrawing}
         onDeleteDrawing={handleDeleteDrawing}
         showAnalysisTools
+        activeSignal={activeFocusedSignal}
       />
 
       {/* Technical Indicators + Support & Resistance */}
@@ -481,7 +609,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
 
         <Card
           title="Support & Resistance Map"
-          subtitle="Classic Floor Pivots + recent 60-bar structural swing highs/lows (toggle 'S/R Lines' on chart above)."
+          subtitle="Classic Floor Pivots + recent 60-bar structural swing highs/lows."
         >
           {srLevels.length === 0 ? (
             <EmptyState
@@ -519,32 +647,60 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
         </Card>
       </div>
 
-      {/* Trading Signals & Stock-Level Playbook */}
+      {/* Phase 4 11-Strategy Engine Signals for This Stock + Horizon Playbooks */}
       <div className="grid-auto-2">
         <Card
-          title="Rule-Based Trading Signals"
-          subtitle="Transparent multi-factor check. Full 11-strategy scoring & rejection engine launches in Phase 4."
+          title={`11-Strategy Engine Output (${engineSignalsForSymbol.length})`}
+          subtitle="Evaluated live on this symbol's candles across all enabled Phase 4 strategies."
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {quickSignals.map((sig) => (
-              <div key={sig.id} className="commentary-item">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                  <strong style={{ fontSize: 13 }}>{sig.strategy}</strong>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <StatusBadge
-                      label={sig.direction}
-                      tone={sig.direction === 'BULLISH' ? 'positive' : sig.direction === 'BEARISH' ? 'negative' : 'neutral'}
-                    />
-                    <StatusBadge
-                      label={sig.status.replace('_', ' ')}
-                      tone={sig.status === 'CONFIRMED' ? 'positive' : sig.status === 'PROVISIONAL' ? 'warning' : 'neutral'}
-                    />
+          {engineSignalsForSymbol.length === 0 ? (
+            <EmptyState
+              title="No Qualifying Strategy Trigger"
+              description={`None of the 11 independent strategies triggered a setup on ${symbol} (${preferences.defaultTimeframe}) right now.`}
+            />
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {engineSignalsForSymbol.map((sig) => (
+                <div key={sig.id} className="commentary-item">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <strong style={{ fontSize: 13 }}>{sig.strategyName}</strong>
+                    <div style={{ display: 'flex', gap: 5 }}>
+                      <StatusBadge
+                        label={sig.direction}
+                        tone={sig.direction === 'BULLISH' ? 'positive' : 'negative'}
+                      />
+                      <StatusBadge
+                        label={sig.status}
+                        tone={
+                          sig.status === 'CONFIRMED'
+                            ? 'positive'
+                            : sig.status === 'PROVISIONAL'
+                            ? 'warning'
+                            : 'negative'
+                        }
+                      />
+                      <StatusBadge label={`${sig.qualityScore}/100`} tone="info" />
+                    </div>
+                  </div>
+                  <div className="mono" style={{ fontSize: 11.5, marginTop: 4, color: 'var(--text-secondary)' }}>
+                    Entry ₹{sig.entryPrice.toFixed(2)} · SL ₹{sig.stopLoss.toFixed(2)} · T1 ₹{sig.target1.toFixed(2)} (1:{sig.rrT1})
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
+                    <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                      {sig.rejectionReasons.length > 0 ? sig.rejectionReasons[0] : sig.supportingReasons[0]}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setAuditSignal(sig)}
+                    >
+                      Audit
+                    </button>
                   </div>
                 </div>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{sig.reason}</div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </Card>
 
         <Card
@@ -623,12 +779,6 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
                   <span>{activePlaybook.invalidation}</span>
                 </div>
               )}
-
-              {activePlaybook.status === 'READY' ? (
-                <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                  <strong>Invalidation:</strong> {activePlaybook.invalidation}
-                </div>
-              ) : null}
             </div>
           ) : null}
         </Card>
@@ -638,7 +788,11 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
       <div className="grid-auto-2">
         <Card
           title="Risk / Reward & Position Sizing"
-          subtitle={`Auto-calibrated to the active ${activeHorizon} playbook stop-loss and targets.`}
+          subtitle={
+            activeFocusedSignal
+              ? `Auto-linked to ${activeFocusedSignal.strategyName} Entry & SL.`
+              : `Auto-calibrated to the active ${activeHorizon} playbook stop-loss and targets.`
+          }
           headerRight={<Calculator size={15} style={{ color: 'var(--text-muted)' }} />}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -701,7 +855,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
             ) : (
               <div className="disclaimer-strip">
                 <span>
-                  Position sizing activates only when the selected <strong>{activeHorizon}</strong> playbook satisfies all entry rules (no trade sizing on unmet setups).
+                  Position sizing activates only when a valid signal or <strong>{activeHorizon}</strong> playbook satisfies all entry rules.
                 </span>
               </div>
             )}
@@ -717,7 +871,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, color: 'var(--text-secondary)', fontSize: 12.5 }}>
               <Newspaper size={16} style={{ flexShrink: 0, marginTop: 2, color: 'var(--text-muted)' }} />
               <span>
-                No live news feed is attached yet for <strong>{symbol}</strong>. To avoid fabricated market news, official RSS/exchange headlines and corporate event calendars will be wired in <strong>Phase 8 (News &amp; Events)</strong>.
+                No live news feed is attached yet for <strong>{symbol}</strong>. Official RSS/exchange headlines and corporate event calendars connect in <strong>Phase 8 (News &amp; Events)</strong>.
               </span>
             </div>
 
@@ -733,7 +887,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
               </a>
               <a
                 className="btn btn-sm"
-                href={`https://www.bseindia.com/stock-share-price/`}
+                href="https://www.bseindia.com/stock-share-price/"
                 target="_blank"
                 rel="noopener noreferrer"
                 style={{ textDecoration: 'none' }}
@@ -745,7 +899,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
         </Card>
       </div>
 
-      {/* Add to Watchlist Modal (Persisted in IndexedDB) */}
+      {/* Add to Watchlist Modal */}
       <Modal
         isOpen={wlModalOpen}
         title={`Manage Watchlists — ${symbol}`}
@@ -800,6 +954,12 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
           {wlFeedback ? <div style={{ fontSize: 12, color: 'var(--status-info)' }}>{wlFeedback}</div> : null}
         </div>
       </Modal>
+
+      <SignalDetailModal
+        signal={auditSignal}
+        onClose={() => setAuditSignal(null)}
+        onOpenChart={() => setAuditSignal(null)}
+      />
     </div>
   );
 };

@@ -35,6 +35,7 @@ import {
   Timeframe,
 } from '../../types/market';
 import { ThemeMode } from '../../types/preferences';
+import { TradingSignal } from '../../types/signals';
 import {
   calculateATR,
   calculateBollingerBands,
@@ -74,6 +75,7 @@ interface MarketChartPanelProps {
   onAddDrawing?: (line: Omit<ChartDrawingLine, 'id' | 'createdAt'>) => Promise<void> | void;
   onDeleteDrawing?: (id: string) => Promise<void> | void;
   showAnalysisTools?: boolean;
+  activeSignal?: TradingSignal | null;
 }
 
 interface InteractiveChartCanvasProps {
@@ -88,6 +90,7 @@ interface InteractiveChartCanvasProps {
   showSignalMarkers: boolean;
   signalMarkers: ChartSignalMarker[];
   drawings: ChartDrawingLine[];
+  activeSignal?: TradingSignal | null;
 }
 
 const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
@@ -102,6 +105,7 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
   showSignalMarkers,
   signalMarkers,
   drawings,
+  activeSignal,
 }) => {
   const mainContainerRef = useRef<HTMLDivElement | null>(null);
   const oscContainerRef = useRef<HTMLDivElement | null>(null);
@@ -317,6 +321,28 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
       priceLinesRef.current.push(pl);
     }
 
+    // Plot active Phase 4 Signal Entry / SL / T1 / T2 / T3 levels when drilling down from Signals
+    if (activeSignal) {
+      const planLines: Array<{ price: number; color: string; title: string; style: LineStyle }> = [
+        { price: activeSignal.entryPrice, color: '#1e40af', title: 'ENTRY', style: LineStyle.Solid },
+        { price: activeSignal.stopLoss, color: '#b91c1c', title: 'SL', style: LineStyle.Solid },
+        { price: activeSignal.target1, color: '#15803d', title: 'T1', style: LineStyle.Dashed },
+        { price: activeSignal.target2, color: '#15803d', title: 'T2', style: LineStyle.Dashed },
+        { price: activeSignal.target3, color: '#15803d', title: 'T3', style: LineStyle.Dotted },
+      ];
+      for (const plCfg of planLines) {
+        const pl = series.createPriceLine({
+          price: plCfg.price,
+          color: plCfg.color,
+          lineWidth: 2,
+          lineStyle: plCfg.style,
+          axisLabelVisible: true,
+          title: plCfg.title,
+        });
+        priceLinesRef.current.push(pl);
+      }
+    }
+
     // Signal entry/exit markers
     if (showSignalMarkers && signalMarkers.length > 0) {
       const formatted: SeriesMarker<Time>[] = signalMarkers
@@ -341,6 +367,7 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
     showSignalMarkers,
     signalMarkers,
     drawings,
+    activeSignal,
   ]);
 
   // 3. Dynamically add/remove overlay indicators WITHOUT reloading the main chart
@@ -672,6 +699,7 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
   onAddDrawing,
   onDeleteDrawing,
   showAnalysisTools = false,
+  activeSignal = null,
 }) => {
   const [seriesKind, setSeriesKind] = useState<MainSeriesKind>('candlestick');
   const [fullscreen, setFullscreen] = useState(false);
@@ -975,6 +1003,7 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
             showSignalMarkers={showSignalMarkers}
             signalMarkers={signalMarkers}
             drawings={drawings}
+            activeSignal={activeSignal}
           />
         )}
       </Card>
@@ -1001,6 +1030,7 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
             showSignalMarkers={showSignalMarkers}
             signalMarkers={signalMarkers}
             drawings={drawings}
+            activeSignal={activeSignal}
           />
         )}
       </Modal>

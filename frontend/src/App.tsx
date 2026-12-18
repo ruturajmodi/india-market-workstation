@@ -12,12 +12,15 @@ import { MarketsPage } from './pages/MarketsPage';
 import { PhaseShellPage } from './pages/PhaseShellPage';
 import { ScannerPage } from './pages/ScannerPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { SignalsPage } from './pages/SignalsPage';
 import { StockAnalysisPage } from './pages/StockAnalysisPage';
 import { NavRouteId } from './types/navigation';
+import { TradingSignal } from './types/signals';
 
 export const App: React.FC = () => {
   const [activeRoute, setActiveRoute] = useState<NavRouteId>('dashboard');
-  const [analysisReturnRoute, setAnalysisReturnRoute] = useState<'scanner' | 'heatmap' | 'dashboard'>('heatmap');
+  const [analysisReturnRoute, setAnalysisReturnRoute] = useState<'scanner' | 'heatmap' | 'dashboard' | 'signals'>('heatmap');
+  const [focusedSignal, setFocusedSignal] = useState<TradingSignal | null>(null);
   const { preferences, updatePreferences, resetPreferences } = usePreferences();
   const sessionInfo = useMarketSession();
   const isOnline = useNetworkStatus();
@@ -28,8 +31,22 @@ export const App: React.FC = () => {
 
   const handleOpenStockAnalysis = useCallback(
     (symbol: string, source: 'scanner' | 'heatmap' | 'dashboard' = 'heatmap') => {
+      setFocusedSignal(null);
       updatePreferences({ selectedAnalysisSymbol: symbol });
       setAnalysisReturnRoute(source);
+      setActiveRoute('analysis');
+    },
+    [updatePreferences]
+  );
+
+  const handleOpenSignalChart = useCallback(
+    (signal: TradingSignal) => {
+      setFocusedSignal(signal);
+      updatePreferences({
+        selectedAnalysisSymbol: signal.symbol,
+        defaultTimeframe: signal.signalTimeframe,
+      });
+      setAnalysisReturnRoute('signals');
       setActiveRoute('analysis');
     },
     [updatePreferences]
@@ -88,11 +105,28 @@ export const App: React.FC = () => {
       );
     }
 
+    if (activeRoute === 'signals') {
+      return (
+        <SignalsPage
+          preferences={preferences}
+          onUpdatePreferences={updatePreferences}
+          sessionInfo={sessionInfo}
+          apiHealth={health}
+          isOnline={isOnline}
+          onOpenSignalChart={handleOpenSignalChart}
+          onNavigate={setActiveRoute}
+        />
+      );
+    }
+
     if (activeRoute === 'analysis') {
       return (
         <StockAnalysisPage
           symbol={preferences.selectedAnalysisSymbol}
           returnRoute={analysisReturnRoute}
+          focusedSignal={focusedSignal}
+          onClearFocusedSignal={() => setFocusedSignal(null)}
+          sessionInfo={sessionInfo}
           preferences={preferences}
           onUpdatePreferences={updatePreferences}
           isOnline={isOnline}
