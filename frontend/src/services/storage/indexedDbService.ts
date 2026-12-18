@@ -2,13 +2,14 @@ import { openDB, DBSchema, IDBPDatabase } from 'idb';
 import { APP_CONFIG, DEFAULT_INDEX_CARDS } from '../../config/appConfig';
 import { ChartDrawingLine, FiiDiiDayEntry, IndexCardConfig, SavedCustomScan } from '../../types/market';
 import { StorageBackupPayload, WatchlistRecord } from '../../types/preferences';
+import { BacktestRunResult } from '../../types/backtesting';
 import { SavedOptionStrategy } from '../../types/options';
 import { TradingSignal } from '../../types/signals';
 import { PaperOrder, PaperPosition, TradeJournalEntry } from '../../types/trading';
 import { localStorageService } from './localStorageService';
 
 export const DB_NAME = 'india_market_workstation_db';
-export const DB_SCHEMA_VERSION = 6;
+export const DB_SCHEMA_VERSION = 7;
 
 interface WorkstationDB extends DBSchema {
   watchlists: {
@@ -38,6 +39,10 @@ interface WorkstationDB extends DBSchema {
   savedOptionStrategies: {
     key: string;
     value: SavedOptionStrategy;
+  };
+  backtestRuns: {
+    key: string;
+    value: BacktestRunResult;
   };
   paperOrders: {
     key: string;
@@ -104,6 +109,9 @@ function getDb(): Promise<IDBPDatabase<WorkstationDB>> {
         }
         if (!db.objectStoreNames.contains('savedOptionStrategies')) {
           db.createObjectStore('savedOptionStrategies', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('backtestRuns')) {
+          db.createObjectStore('backtestRuns', { keyPath: 'id' });
         }
         if (!db.objectStoreNames.contains('paperOrders')) {
           db.createObjectStore('paperOrders', { keyPath: 'id' });
@@ -281,6 +289,23 @@ export const indexedDbService = {
     await db.clear('tradingSignals');
   },
 
+  // --- Phase 7 Saved Backtest Runs ---
+  async getBacktestRuns(): Promise<BacktestRunResult[]> {
+    const db = await getDb();
+    const all = await db.getAll('backtestRuns');
+    return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+
+  async saveBacktestRun(run: BacktestRunResult): Promise<void> {
+    const db = await getDb();
+    await db.put('backtestRuns', run);
+  },
+
+  async deleteBacktestRun(id: string): Promise<void> {
+    const db = await getDb();
+    await db.delete('backtestRuns', id);
+  },
+
   // --- Phase 6 Saved Option Strategies ---
   async getSavedOptionStrategies(): Promise<SavedOptionStrategy[]> {
     const db = await getDb();
@@ -383,6 +408,7 @@ export const indexedDbService = {
       customScans: await db.count('customScans'),
       tradingSignals: await db.count('tradingSignals'),
       savedOptionStrategies: await db.count('savedOptionStrategies'),
+      backtestRuns: await db.count('backtestRuns'),
       paperOrders: await db.count('paperOrders'),
       paperTrades: await db.count('paperTrades'),
       paperPositions: await db.count('paperPositions'),
@@ -407,6 +433,7 @@ export const indexedDbService = {
         customScans: await db.getAll('customScans'),
         tradingSignals: await db.getAll('tradingSignals'),
         savedOptionStrategies: await db.getAll('savedOptionStrategies'),
+        backtestRuns: await db.getAll('backtestRuns'),
         paperOrders: await db.getAll('paperOrders'),
         paperTrades: await db.getAll('paperTrades'),
         paperPositions: await db.getAll('paperPositions'),
@@ -436,6 +463,7 @@ export const indexedDbService = {
         'customScans',
         'tradingSignals',
         'savedOptionStrategies',
+        'backtestRuns',
         'paperOrders',
         'paperTrades',
         'paperPositions',
@@ -489,6 +517,14 @@ export const indexedDbService = {
       for (const item of payload.stores.tradingSignals) {
         if (item?.id) {
           await tx.objectStore('tradingSignals').put(item);
+          restoredRecords += 1;
+        }
+      }
+    }
+    if (Array.isArray(payload.stores.backtestRuns)) {
+      for (const item of payload.stores.backtestRuns) {
+        if (item?.id) {
+          await tx.objectStore('backtestRuns').put(item);
           restoredRecords += 1;
         }
       }

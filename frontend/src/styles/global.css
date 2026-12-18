@@ -2332,3 +2332,214 @@ textarea {
   border-color: var(--accent-primary);
   background: var(--accent-primary-soft);
 }
+
+
+/* =========================================================
+   PHASE 7 — BACKTESTING, ANALYTICS & P&L CALENDAR
+   ========================================================= */
+.backtest-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.dist-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 170px;
+  padding-top: 8px;
+}
+
+.dist-col {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.dist-bar-track {
+  flex: 1;
+  width: 100%;
+  max-width: 44px;
+  display: flex;
+  align-items: flex-end;
+}
+
+.dist-bar-fill {
+  width: 100%;
+  border-radius: 4px 4px 0 0;
+}
+
+.dist-bar-fill.up {
+  background: var(--market-up);
+}
+
+.dist-bar-fill.down {
+  background: var(--market-down);
+}
+
+.dist-label {
+  font-size: 9.5px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* Monthly P&L Calendar */
+.pnl-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.pnl-cal-dow {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 5px 0;
+}
+
+.pnl-cal-dow.weekend {
+  color: var(--text-muted);
+  opacity: 0.7;
+}
+
+.pnl-cal-cell {
+  min-height: 76px;
+  padding: 6px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pnl-cal-cell:disabled {
+  cursor: default;
+}
+
+.pnl-cal-cell.outside_month {
+  opacity: 0.32;
+  background: var(--bg-surface-subtle);
+}
+
+.pnl-cal-cell.weekend {
+  background: var(--bg-surface-subtle);
+  border-style: dashed;
+}
+
+.pnl-cal-cell.holiday {
+  background: var(--status-warn-bg);
+  border-color: var(--status-warn-border);
+}
+
+.pnl-cal-cell.profit {
+  background: var(--market-up-bg);
+  border-color: var(--market-up-border);
+}
+
+.pnl-cal-cell.loss {
+  background: var(--market-down-bg);
+  border-color: var(--market-down-border);
+}
+
+.pnl-cal-cell.profit:hover,
+.pnl-cal-cell.loss:hover {
+  filter: brightness(0.97);
+}
+
+.pnl-cal-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.pnl-cal-trades {
+  font-size: 9.5px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.pnl-cal-amt {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.pnl-cal-tag {
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.pnl-cal-tag.holiday {
+  color: var(--status-warn);
+}
+
+.pnl-cal-tag.weekend {
+  color: var(--text-muted);
+}
+
+.cal-legend-dot {
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.cal-legend-dot.profit {
+  background: var(--market-up-bg);
+  border: 1px solid var(--market-up-border);
+  color: var(--market-up);
+}
+
+.cal-legend-dot.loss {
+  background: var(--market-down-bg);
+  border: 1px solid var(--market-down-border);
+  color: var(--market-down);
+}
+
+.cal-legend-dot.holiday {
+  background: var(--status-warn-bg);
+  border: 1px solid var(--status-warn-border);
+  color: var(--status-warn);
+}
+
+.cal-legend-dot.weekend {
+  background: var(--bg-surface-subtle);
+  border: 1px dashed var(--border-strong);
+  color: var(--text-muted);
+}
+
+@media (max-width: 768px) {
+  .backtest-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pnl-cal-grid {
+    gap: 3px;
+  }
+
+  .pnl-cal-cell {
+    min-height: 60px;
+    padding: 4px;
+  }
+
+  .pnl-cal-amt {
+    font-size: 10.5px;
+  }
+}

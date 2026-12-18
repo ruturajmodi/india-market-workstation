@@ -9,6 +9,7 @@ import {
   Timeframe,
   TopMoverPanelConfig,
 } from './market';
+import { BacktestRunResult } from './backtesting';
 import { OptionChainSourceMode, SavedOptionStrategy } from './options';
 import { SignalEngineConfig, TradingSignal } from './signals';
 import {
@@ -66,6 +67,7 @@ export interface StorageBackupPayload {
     customScans?: SavedCustomScan[];
     tradingSignals?: TradingSignal[];
     savedOptionStrategies?: SavedOptionStrategy[];
+    backtestRuns?: BacktestRunResult[];
     paperOrders?: PaperOrder[];
     paperTrades: Record<string, unknown>[];
     paperPositions: PaperPosition[];

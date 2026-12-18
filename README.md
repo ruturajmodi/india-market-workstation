@@ -1,25 +1,32 @@
 # India Market Intelligence & Trading Workstation
 
-Personal-use, installable PWA and modular Indian stock market analysis & trading workstation built with **React + Vite + TypeScript** (frontend), **Node.js + Express + TypeScript** (backend), and an optional serverless **Cloudflare Worker** (`worker/option-chain-worker.js`) for **All-Stocks NSE/BSE Option Chains**.
+Personal-use, installable PWA and modular Indian stock market analysis & trading workstation built with **React + Vite + TypeScript** (frontend), **Node.js + Express + TypeScript** (backend), and a serverless **Cloudflare Worker** (`worker/option-chain-worker.js`).
 
-> **Current Status:** **Phase 6 Complete (Upgraded with All-Stocks F&O Option Chain + API & Cloudflare Worker Support)**.
-> Phases 7–9 are scheduled sequentially after your approval.
+> **Current Status:** **Phase 7 Complete** (Non-Repainting 11-Strategy Backtesting Engine, Setup × SL/TP1/TP2/TP3/No-Touch Signal Outcome Table with MFE/MAE & Conservative Intrabar Resolution, Trading Analytics across Daily/Weekly/Monthly/Strategy/Symbol/Long-Short/Time-of-Day/R-Distribution, Equity Curve & Monthly P&L Calendar with Verified Official 2026 NSE Holidays).
+> Phases 8–9 are scheduled sequentially after Phase 7 verification.
 
 ---
 
-## All-Stocks Option Chain (API + Cloudflare Worker)
+## Implemented Phases
 
-- **210+ Built-in NSE/BSE F&O Underlyings + Dynamic Master Sync:** Includes all 5 indices (`NIFTY 50`, `BANK NIFTY`, `SENSEX`, `FINNIFTY`, `MIDCAP NIFTY`) and **205+ active NSE F&O stocks**, automatically synced against Upstox's official daily `NSE.json.gz` instrument master (`GET /fno-underlyings` / `GET /api/market/fno-underlyings`) so newly added F&O stocks and revised lot sizes work automatically.
-- **Dual Transport Routing (`Auto` / `Cloudflare Worker` / `Backend API`):**
-  1. **Cloudflare Worker (`worker/option-chain-worker.js`):** Paste into Cloudflare Dashboard, add `UPSTOX_ACCESS_TOKEN` as an encrypted Worker Secret, and paste your Worker URL inside **Options → Source** (or **Settings**). Works directly with GitHub Pages with zero local server required.
-  2. **Node.js Backend API (`backend/`):** Supports Upstox v2 Option Chain for all NSE/BSE F&O stocks (via dynamic `fnoMasterService.ts`) plus optional local-IP NSE public fallback (`ENABLE_NSE_OPTION_CHAIN_FALLBACK=true`, strictly tagged `DELAYED`).
-- **Searchable All-F&O Picker:** Filter across **All F&O, Indices, F&O Stocks, My Watchlists, and Sectors**, search any ticker instantly, type any custom NSE F&O symbol directly, or jump into **Option Chain** straight from **Stock Analysis**.
+- **Phase 0 — Foundation & Architecture:** Frontend/Backend separation, PWA manifest & service worker, IndexedDB + LocalStorage persistence with JSON backup/restore, IST session engine, GitHub Actions CI/CD.
+- **Phase 1 — Main Market Dashboard & Markets Directory:** Customizable Index Cards, FII/DII flows, 10-timeframe chart with 12 non-reloading indicators, Market Overview, Rule-Based Commentary, Upstox v3 & Yahoo Finance adapters.
+- **Phase 2 — Sector & Stock Heatmap:** 12-sector Squarified Treemap, Sector drill-down, 4-mode Stock Heatmap across 7 filters, 7 configurable Top Movers panels.
+- **Phase 3 — Stock Scanner & Full Stock Analysis:** 19 predefined technical filters, custom rule builder + saved scans, expandable chart with S/R overlays, Entry/Exit markers, persistent horizontal drawings, indicator settings & risk sizing.
+- **Phase 4 — Trading Signal Engine & Strategy Playbook:** 11 independent strategies, higher-timeframe confirmation, 10-pillar transparent quality scoring, 10-gate rejection checklist, ATR + structure ₹0.05-tick SL/T1–T3 planning.
+- **Phase 5 — Positions & Paper Trading Terminal:** Paper vs. Live separation, Market/Limit/SL/SL-M order simulation with slippage & NSE charges, risk circuit breakers, Emergency Kill Switch, 11-strategy Auto-Paper runner, Trade Journal & live broker architecture.
+- **Phase 6 — Options & Option Chain (All NSE/BSE F&O Stocks):** 210+ built-in F&O underlyings + dynamic Upstox `NSE.json.gz` discovery via Backend API or Cloudflare Worker, PCR, Max Pain, OI buildup, 12-preset Payoff Builder & dual-chart Option Trade Analysis.
+- **Phase 7 — Backtesting, Signal Outcomes & Trading Analytics:**
+  - **Non-Repainting Backtesting (`BacktestingPage`, `backtestEngine.ts`):** Select any of the 11 strategies (or combined matrix), Stock/Index, Date Range, Timeframe, Entry Filters, ATR Stop-Loss, TP1/TP2/TP3 ladder, Trailing SL, NSE Statutory Costs, and Slippage. Strictly evaluates signals on bar `i` close and enters on bar `i+1` open + slippage (zero look-ahead bias).
+  - **Signal Outcome Table (`SignalOutcomeTable.tsx`):** Aggregated **Setup | Signal | SL first | TP1 | TP2 | TP3 | No touch** matrix plus full per-signal log recording Symbol, Strategy, Timeframe, IST Date/Time, Entry, SL, Targets, **MFE**, **MAE**, and Final Outcome. Defaults to **Conservative SL-First** whenever SL and TP touch within the same candle range.
+  - **Trading Analytics (`AnalyticsPage`, `analyticsEngine.ts`):** Works seamlessly on your **Paper Trade Journal** or any **Saved Backtest Run** — displaying Daily/Weekly/Monthly P&L, interactive Equity Curve & Drawdown, Strategy-wise, Symbol-wise, Long vs. Short, IST Time-of-Day performance, Win/Loss R-Distribution, and Risk/Reward Expectancy.
+  - **P&L Calendar (`PnlCalendarPanel.tsx`):** Interactive monthly calendar highlighting Profitable Days, Losing Days, verified official 2026 NSE Trading Holidays, Weekly Offs (Sat/Sun), Monthly Totals, and clickable day trade drill-down.
 
 ---
 
 ## Updating Your App via GitHub Desktop
 
-1. Extract `india-market-workstation-phase6-all-fno.zip`.
+1. Extract `india-market-workstation-phase7.zip`.
 2. Copy all files from the extracted `india-market-workstation` folder into your local GitHub Desktop repository folder (replace existing files when prompted).
-3. Commit with summary `Phase 6 Upgrade: All-Stocks Option Chain via API & Cloudflare Worker` → **Commit to main** → **Push origin**.
-4. Optional: Follow `worker/README.md` (takes ~2 minutes) to deploy `worker/option-chain-worker.js` on Cloudflare Workers and paste the URL in **Options → Source**.
+3. In GitHub Desktop, commit with summary `Phase 7: Backtesting, Signal Outcomes & Trading Analytics` → **Commit to main** → **Push origin**.
+4. Wait ~2 minutes for GitHub Actions to build and deploy your updated PWA.

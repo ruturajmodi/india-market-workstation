@@ -6,6 +6,8 @@ import { useNetworkStatus } from './hooks/useNetworkStatus';
 import { usePreferences } from './hooks/usePreferences';
 import { usePwaLifecycle } from './hooks/usePwaLifecycle';
 import { AppShell } from './components/layout/AppShell';
+import { AnalyticsPage } from './pages/AnalyticsPage';
+import { BacktestingPage } from './pages/BacktestingPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { HeatmapPage } from './pages/HeatmapPage';
 import { MarketsPage } from './pages/MarketsPage';
@@ -27,6 +29,7 @@ export const App: React.FC = () => {
   const [focusedSignal, setFocusedSignal] = useState<TradingSignal | null>(null);
   const [pendingOrderPrefill, setPendingOrderPrefill] = useState<OrderPrefillPayload | null>(null);
   const [pendingOptionSymbol, setPendingOptionSymbol] = useState<string | null>(null);
+  const [analyticsBacktestId, setAnalyticsBacktestId] = useState<string | null>(null);
   const { preferences, updatePreferences, resetPreferences } = usePreferences();
   const sessionInfo = useMarketSession();
   const isOnline = useNetworkStatus();
@@ -69,6 +72,11 @@ export const App: React.FC = () => {
   const handleOpenOptionChain = useCallback((symbol: string) => {
     setPendingOptionSymbol(symbol);
     setActiveRoute('options');
+  }, []);
+
+  const handleInspectBacktestInAnalytics = useCallback((runId: string) => {
+    setAnalyticsBacktestId(runId);
+    setActiveRoute('analytics');
   }, []);
 
   const handlePaperTradeSignal = useCallback(
@@ -200,6 +208,30 @@ export const App: React.FC = () => {
           onPaperTrade={handlePaperTradePrefill}
           onOpenOptionChain={handleOpenOptionChain}
           onNavigate={setActiveRoute}
+        />
+      );
+    }
+
+    if (activeRoute === 'backtesting') {
+      return (
+        <BacktestingPage
+          preferences={preferences}
+          onUpdatePreferences={updatePreferences}
+          apiHealth={health}
+          isOnline={isOnline}
+          onInspectInAnalytics={handleInspectBacktestInAnalytics}
+          onNavigate={setActiveRoute}
+        />
+      );
+    }
+
+    if (activeRoute === 'analytics') {
+      return (
+        <AnalyticsPage
+          initialBacktestRunId={analyticsBacktestId}
+          onClearInitialBacktestRunId={() => setAnalyticsBacktestId(null)}
+          preferences={preferences}
+          onUpdatePreferences={updatePreferences}
         />
       );
     }
