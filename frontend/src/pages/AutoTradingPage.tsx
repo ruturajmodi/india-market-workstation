@@ -6,22 +6,16 @@ import {
   Info,
   Lock,
   RefreshCw,
-  RotateCcw,
   Trash2,
   X,
   XCircle,
 } from 'lucide-react';
-import {
-  AUTO_TRADING_SUBMENU,
-  DEFAULT_AUTO_CAPITAL_CONFIG,
-} from '../config/autoTradingConfig';
+import { AUTO_TRADING_SUBMENU } from '../config/autoTradingConfig';
 import { formatIstTimestamp } from '../config/marketHours';
 import { useAutoTrading } from '../hooks/useAutoTrading';
 import {
-  AutoCapitalConfig,
   AutoExecutionRecord,
   AutoTradingSubTab,
-  QueuedAutoSignal,
 } from '../types/autoTrading';
 import { ApiHealthSnapshot, MarketSessionInfo } from '../types/market';
 import { NavRouteId } from '../types/navigation';
@@ -33,6 +27,8 @@ import {
 } from '../utils/analyticsEngine';
 import { PerformanceBreakdowns } from '../components/analytics/PerformanceBreakdowns';
 import { AutoTradingDashboard } from '../components/autoTrading/AutoTradingDashboard';
+import { CapitalAllocationPanel } from '../components/autoTrading/CapitalAllocationPanel';
+import { PriorityQueuePanel } from '../components/autoTrading/PriorityQueuePanel';
 import { EntryExitValidationPanel } from '../components/autoTrading/EntryExitValidationPanel';
 import { StrategyConfigPanel } from '../components/autoTrading/StrategyConfigPanel';
 import { Card } from '../components/common/Card';
@@ -75,82 +71,6 @@ export const AutoTradingPage: React.FC<AutoTradingPageProps> = ({
       ),
     [auto.journal, preferences.autoCapitalConfig.totalTradingCapital]
   );
-
-  const patchCapitalConfig = (patch: Partial<AutoCapitalConfig>) => {
-    onUpdatePreferences({
-      autoCapitalConfig: {
-        ...preferences.autoCapitalConfig,
-        ...patch,
-        operatingPolicy: 'WAIT',
-      },
-    });
-  };
-
-  const queueCols: DataTableColumn<QueuedAutoSignal>[] = [
-    {
-      key: 'priority',
-      header: 'Priority',
-      sortable: true,
-      sortValue: (q) => q.priorityScore,
-      render: (q) => (
-        <StatusBadge
-          label={`${q.priorityScore}/100`}
-          tone={q.priorityScore >= 80 ? 'positive' : q.priorityScore >= 65 ? 'info' : 'warning'}
-        />
-      ),
-    },
-    {
-      key: 'symbol',
-      header: 'Instrument & Strategy',
-      render: (q) => (
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <strong>{q.symbol}</strong>
-            <StatusBadge label={q.direction} tone={q.direction === 'BULLISH' ? 'positive' : 'negative'} />
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-            {q.strategyName} · {q.timeframe}
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: 'levels',
-      header: 'Entry / SL / T1',
-      render: (q) => (
-        <span className="mono" style={{ fontSize: 11.5 }}>
-          ₹{q.entryPrice.toFixed(2)} / <span className="text-down">₹{q.stopLoss.toFixed(2)}</span> /{' '}
-          <span className="text-up">₹{q.target1.toFixed(2)}</span> (1:{q.riskRewardT1})
-        </span>
-      ),
-    },
-    {
-      key: 'capital',
-      header: 'Capital / Risk Req',
-      align: 'right',
-      render: (q) => (
-        <div className="mono" style={{ fontSize: 11.5, textAlign: 'right' }}>
-          <div>₹{q.capitalRequirement.toLocaleString('en-IN')} ({q.estimatedQuantity} qty)</div>
-          <div style={{ color: 'var(--text-muted)' }}>Risk ₹{q.riskRequirement.toFixed(0)}</div>
-        </div>
-      ),
-    },
-    {
-      key: 'state',
-      header: 'Lifecycle State',
-      render: (q) => (
-        <StatusBadge
-          label={q.lifecycleState.replace(/_/g, ' ')}
-          tone={q.lifecycleState === 'WAITING_POSITION_CLOSE' ? 'warning' : 'info'}
-        />
-      ),
-    },
-    {
-      key: 'expiry',
-      header: 'Expires (IST)',
-      render: (q) => <span className="mono" style={{ fontSize: 11 }}>{formatIstTimestamp(q.expiryTimestamp)}</span>,
-    },
-  ];
 
   const execLogCols: DataTableColumn<AutoExecutionRecord>[] = [
     {
@@ -310,7 +230,7 @@ export const AutoTradingPage: React.FC<AutoTradingPageProps> = ({
             label={preferences.demoModeEnabled ? 'DEMO DATA FEED' : `PROVIDER: ${preferences.activeProvider.toUpperCase()}`}
             tone={preferences.demoModeEnabled ? 'warning' : 'neutral'}
           />
-          <StatusBadge label="PHASE 11 MULTI-STRATEGY ENGINE" tone="info" />
+          <StatusBadge label="PHASE 12 CAPITAL & PRIORITY ENGINE" tone="info" />
           <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
             Mode: {auto.safetyCheck.effectiveMode} · TF: {preferences.defaultTimeframe}
           </span>
@@ -423,179 +343,16 @@ export const AutoTradingPage: React.FC<AutoTradingPageProps> = ({
         />
       ) : null}
 
-      {/* 4. CAPITAL & TRADE ALLOCATION */}
+      {/* 4. PHASE 12 CAPITAL & TRADE ALLOCATION */}
       {activeSubTab === 'capital' ? (
-        <Card
-          title="Central Capital & Trade Allocation Settings"
-          subtitle="Illustrative editable defaults (₹20,000 capital, 50% max allocation, 1% risk, 1 open position, 3 daily entries). Capital allocation % and Risk % are strictly separated."
-          headerRight={
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => onUpdatePreferences({ autoCapitalConfig: { ...DEFAULT_AUTO_CAPITAL_CONFIG } })}
-            >
-              <RotateCcw size={13} />
-              Reset Defaults
-            </button>
-          }
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div className="scanner-controls-grid">
-              <div className="control-field">
-                <label>Total Trading Capital (₹)</label>
-                <input
-                  className="input mono"
-                  type="number"
-                  min={5000}
-                  step={1000}
-                  value={preferences.autoCapitalConfig.totalTradingCapital}
-                  onChange={(e) =>
-                    patchCapitalConfig({ totalTradingCapital: Math.max(5000, Number(e.target.value) || 20000) })
-                  }
-                />
-              </div>
-
-              <div className="control-field">
-                <label>Max Capital Allocation / Trade (%)</label>
-                <input
-                  className="input mono"
-                  type="number"
-                  min={5}
-                  max={100}
-                  value={preferences.autoCapitalConfig.maxAllocationPctPerTrade}
-                  onChange={(e) =>
-                    patchCapitalConfig({
-                      maxAllocationPctPerTrade: Math.max(5, Math.min(100, Number(e.target.value) || 50)),
-                    })
-                  }
-                />
-              </div>
-
-              <div className="control-field">
-                <label>Max Risk Per Trade (%)</label>
-                <input
-                  className="input mono"
-                  type="number"
-                  step="0.1"
-                  min={0.1}
-                  max={5}
-                  value={preferences.autoCapitalConfig.maxRiskPctPerTrade}
-                  onChange={(e) =>
-                    patchCapitalConfig({
-                      maxRiskPctPerTrade: Math.max(0.1, Math.min(5, Number(e.target.value) || 1)),
-                    })
-                  }
-                />
-              </div>
-
-              <div className="control-field">
-                <label>Other Required Reserves (₹)</label>
-                <input
-                  className="input mono"
-                  type="number"
-                  min={0}
-                  step={500}
-                  value={preferences.autoCapitalConfig.otherRequiredReserves}
-                  onChange={(e) =>
-                    patchCapitalConfig({ otherRequiredReserves: Math.max(0, Number(e.target.value) || 0) })
-                  }
-                />
-              </div>
-
-              <div className="control-field">
-                <label>Max Simultaneous Positions (Default 1)</label>
-                <input
-                  className="input mono"
-                  type="number"
-                  min={1}
-                  max={5}
-                  value={preferences.autoCapitalConfig.maxSimultaneousPositions}
-                  onChange={(e) =>
-                    patchCapitalConfig({
-                      maxSimultaneousPositions: Math.max(1, Math.min(5, Number(e.target.value) || 1)),
-                    })
-                  }
-                />
-              </div>
-
-              <div className="control-field">
-                <label>Max Daily Completed Entries (Default 3)</label>
-                <input
-                  className="input mono"
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={preferences.autoCapitalConfig.maxDailyCompletedEntries}
-                  onChange={(e) =>
-                    patchCapitalConfig({
-                      maxDailyCompletedEntries: Math.max(1, Math.min(20, Number(e.target.value) || 3)),
-                    })
-                  }
-                />
-              </div>
-
-              <div className="control-field">
-                <label>Max Daily Loss (₹) / Max Weekly Loss (₹)</label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-                  <input
-                    className="input mono"
-                    type="number"
-                    min={100}
-                    step={100}
-                    value={preferences.autoCapitalConfig.maxDailyLossRs}
-                    onChange={(e) =>
-                      patchCapitalConfig({ maxDailyLossRs: Math.max(100, Number(e.target.value) || 1000) })
-                    }
-                  />
-                  <input
-                    className="input mono"
-                    type="number"
-                    min={200}
-                    step={250}
-                    value={preferences.autoCapitalConfig.maxWeeklyLossRs}
-                    onChange={(e) =>
-                      patchCapitalConfig({ maxWeeklyLossRs: Math.max(200, Number(e.target.value) || 2500) })
-                    }
-                  />
-                </div>
-              </div>
-
-              <div className="control-field">
-                <label>Queue Expiry (min) / Max Entry Dev (%)</label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-                  <input
-                    className="input mono"
-                    type="number"
-                    min={1}
-                    max={120}
-                    value={preferences.autoCapitalConfig.signalExpiryMinutes}
-                    onChange={(e) =>
-                      patchCapitalConfig({ signalExpiryMinutes: Math.max(1, Number(e.target.value) || 15) })
-                    }
-                  />
-                  <input
-                    className="input mono"
-                    type="number"
-                    step="0.05"
-                    min={0.05}
-                    max={3}
-                    value={preferences.autoCapitalConfig.maxEntryDeviationPct}
-                    onChange={(e) =>
-                      patchCapitalConfig({ maxEntryDeviationPct: Math.max(0.05, Number(e.target.value) || 0.35) })
-                    }
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="disclaimer-strip mono" style={{ fontSize: 12 }}>
-              <Info size={14} style={{ flexShrink: 0, marginTop: 2 }} />
-              <span>
-                Live Formula Check → Available Capital (₹{auto.capitalSnapshot.availableCapitalForNewEntries.toLocaleString('en-IN')}) = Total (₹{auto.capitalSnapshot.totalCapital.toLocaleString('en-IN')}) − Reserved (₹{auto.capitalSnapshot.totalReservedCapital.toLocaleString('en-IN')}) − Other Reserves (₹{auto.capitalSnapshot.otherRequiredReserves.toLocaleString('en-IN')}) · Max Allocation/Trade: ₹{auto.capitalSnapshot.maxAllocationPerTradeRs.toLocaleString('en-IN')} · Max Risk/Trade: ₹{auto.capitalSnapshot.maxRiskPerTradeRs.toLocaleString('en-IN')}.
-              </span>
-            </div>
-          </div>
-        </Card>
+        <CapitalAllocationPanel
+          config={preferences.autoCapitalConfig}
+          snapshot={auto.capitalSnapshot}
+          weeklyLoss={auto.weeklyLoss}
+          dailyCounter={auto.dailyCounter}
+          dailyHistory={auto.dailyHistory}
+          onChangeConfig={(next) => onUpdatePreferences({ autoCapitalConfig: next })}
+        />
       ) : null}
 
       {/* 5. RISK MANAGEMENT (Reuses Phase 5 RiskManagementPanel cleanly) */}
@@ -628,28 +385,25 @@ export const AutoTradingPage: React.FC<AutoTradingPageProps> = ({
         </Card>
       ) : null}
 
-      {/* 7. TRADE PRIORITY QUEUE */}
+      {/* 7. PHASE 12 TRADE PRIORITY QUEUE & ATOMIC EXECUTION LOCK */}
       {activeSubTab === 'priority_queue' ? (
-        <Card
-          title={`Persistent Trade Priority Queue (${auto.queue.length})`}
-          subtitle="Ranked by transparent Priority Score. Signals expire automatically and are revalidated before execution only after the active trade closes."
-          headerRight={
-            auto.queue.length > 0 ? (
-              <button type="button" className="btn btn-sm" onClick={() => void auto.clearQueue()}>
-                <Trash2 size={13} />
-                Clear Queue
-              </button>
-            ) : null
+        <PriorityQueuePanel
+          queue={auto.queue}
+          weights={preferences.autoCapitalConfig.priorityWeights}
+          lockState={auto.lockState}
+          runningCycle={auto.runningCycle}
+          onChangeWeights={(nextWeights) =>
+            onUpdatePreferences({
+              autoCapitalConfig: {
+                ...preferences.autoCapitalConfig,
+                priorityWeights: nextWeights,
+              },
+            })
           }
-        >
-          <DataTable
-            columns={queueCols}
-            rows={auto.queue}
-            rowKey={(q) => q.id}
-            emptyTitle="Trade Priority Queue Is Empty"
-            emptyDescription="When multiple valid strategies trigger while a trade is already open (WAIT policy), eligible signals wait here ranked by priority score."
-          />
-        </Card>
+          onRevalidateQueueNow={() => void auto.runCentralEvaluationCycle()}
+          onClearQueue={() => void auto.clearQueue()}
+          onClearUncertainLock={auto.clearUncertainLock}
+        />
       ) : null}
 
       {/* 8. EXECUTION HISTORY */}

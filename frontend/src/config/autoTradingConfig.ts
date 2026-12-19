@@ -4,12 +4,30 @@ import {
   AutoStrategyConfig,
   AutoStrategyId,
   AutoTradingSubMenuItem,
+  PriorityWeightConfig,
 } from '../types/autoTrading';
 
 /**
  * Editable illustrative defaults per Phase 10/12 specification.
  * Default operating policy is strictly WAIT (1 open trade at a time, 3 daily entries).
  */
+/**
+ * Transparent, configurable 10-factor Signal Priority weights (sum = 100).
+ * Designed to avoid double-counting correlated indicators.
+ */
+export const DEFAULT_PRIORITY_WEIGHTS: PriorityWeightConfig = {
+  confirmationStrength: 14,
+  trendAlignment: 12,
+  volumeConfirmation: 10,
+  marketStructure: 12,
+  entryQuality: 10,
+  riskRewardRatio: 14,
+  stopLossDistance: 8,
+  executionCost: 6,
+  signalFreshness: 8,
+  historicalPerformance: 6,
+};
+
 export const DEFAULT_AUTO_CAPITAL_CONFIG: AutoCapitalConfig = {
   totalTradingCapital: 20000,
   maxAllocationPctPerTrade: 50,
@@ -23,6 +41,8 @@ export const DEFAULT_AUTO_CAPITAL_CONFIG: AutoCapitalConfig = {
   signalExpiryMinutes: 15,
   maxEntryDeviationPct: 0.35,
   operatingPolicy: 'WAIT',
+  priorityWeights: { ...DEFAULT_PRIORITY_WEIGHTS },
+  restrictedInstruments: [],
 };
 
 /**
@@ -577,8 +597,8 @@ export const CENTRAL_ARCHITECTURE_MODULES: ArchitectureModuleHealth[] = [
     id: 'central-controller',
     name: 'Central Execution Controller',
     status: 'ACTIVE',
-    ownerFile: 'services/autoTrading/CentralExecutionController.ts',
-    role: 'Single authoritative execution lock & WAIT-policy orchestrator.',
+    ownerFile: 'services/autoTrading/CentralExecutionController.ts + ExecutionLockManager.ts',
+    role: 'Single authoritative atomic execution lock, reconciliation gate & WAIT-policy orchestrator.',
   },
   {
     id: 'paper-engine',

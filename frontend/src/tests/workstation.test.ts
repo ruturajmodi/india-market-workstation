@@ -36,14 +36,17 @@ import {
   reconcilePaperBookWithPrices,
   validatePaperOrderRisk,
 } from '../utils/paperTradingEngine';
-import { DEFAULT_AUTO_CAPITAL_CONFIG, DEFAULT_AUTO_STRATEGIES } from '../config/autoTradingConfig';
+import { DEFAULT_AUTO_CAPITAL_CONFIG, DEFAULT_AUTO_STRATEGIES, DEFAULT_PRIORITY_WEIGHTS } from '../config/autoTradingConfig';
 import {
+  buildStrategyHistoricalStats,
   capitalAllocationManager,
   centralExecutionController,
   computeIstWindowOpeningRange,
   dailyTradeLimitManager,
+  executionLockManager,
   liveExecutionSafetyController,
   multiStrategyEngine,
+  signalPriorityEngine,
   signalValidator,
 } from '../services/autoTrading';
 import { evaluateSignalEngine, roundToTick } from '../utils/signalEngine';
@@ -382,7 +385,7 @@ describe('Phase 10 — Centralised Auto Trading Foundation & WAIT Policy', () =>
     expect(snap.maxAllocationPerTradeRs).toBe(10000);
     expect(snap.maxRiskPerTradeRs).toBe(200);
 
-    // Risk per unit = ₹10, max risk = ₹200 -> qty = 20 shares (cost ₹2,000 <= ₹10,000 allocation)
+    // Risk per unit = ₹10, max risk = ₹200 (incl. statutory charges) -> qty <= 20 and total risk+charges <= ₹200
     const eqSize = capitalAllocationManager.calculatePositionSize({
       entryPrice: 100,
       stopLoss: 90,
@@ -391,7 +394,9 @@ describe('Phase 10 — Centralised Auto Trading Foundation & WAIT Policy', () =>
       snapshot: snap,
     });
     expect(eqSize.allowed).toBe(true);
-    expect(eqSize.quantity).toBe(20);
+    expect(eqSize.quantity).toBeGreaterThan(0);
+    expect(eqSize.quantity).toBeLessThanOrEqual(20);
+    expect(eqSize.riskRequired).toBeLessThanOrEqual(snap.maxRiskPerTradeRs);
 
     // Options lot size 75 with ₹10 premium risk = ₹750 > ₹200 max risk -> MUST reject instead of increasing risk
     const optRejected = capitalAllocationManager.calculatePositionSize({
@@ -711,5 +716,310 @@ describe('Phase 11 — Multi-Strategy Engine, 9:30–9:35 IST ORB & 12-Point Val
     });
     expect(cooldownFail.valid).toBe(false);
     expect(cooldownFail.gates.find((g) => g.key === 'DAILY_TRADE_LIMIT')?.passed).toBe(false);
+  });
+});
+describe('Phase 12 — Advanced Risk, Capital Allocation, Options Sizing, Priority Engine & Execution Lock', () => {
+  it('sizes Options using actual option premium & charges and rejects min lot exceeding risk cap', () => {
+    // Capital ₹100,000, Max Alloc 50% (₹50,000), Max Risk 2% (₹2,000)
+    const cfg = {
+      ...DEFAULT_AUTO_CAPITAL_CONFIG,
+      totalTradingCapital: 100000,
+      maxAllocationPctPerTrade: 50,
+      maxRiskPctPerTrade: 2,
+      restrictedInstruments: ['IDEA'],
+    };
+    const snap = capitalAllocationManager.computeSnapshot(cfg, [], [], 0);
+
+    // NIFTY Option: Premium ₹120, Option SL ₹100 (₹20/unit risk), Lot 75 -> 1 lot risk = ₹1,500 + ~₹55 charges <= ₹2,000
+    const optOk = capitalAllocationManager.calculatePositionSize({
+      instrumentType: 'OPTIONS',
+      symbol: 'NIFTY 24800 CE',
+      entryPrice: 120,
+      stopLoss: 100,
+      optionPremium: 120,
+      optionStopLossPremium: 100,
+      lotSize: 75,
+      config: cfg,
+      snapshot: snap,
+    });
+    expect(optOk.allowed).toBe(true);
+    expect(optOk.lots).toBe(1);
+    expect(optOk.quantity).toBe(75);
+    expect(optOk.riskRequired).toBeLessThanOrEqual(snap.maxRiskPerTradeRs);
+
+    // Wider option SL: Premium ₹120, SL ₹85 (₹35/unit × 75 = ₹2,625 > ₹2,000) -> MUST REJECT instead of increasing risk
+    const optTooRisky = capitalAllocationManager.calculatePositionSize({
+      instrumentType: 'OPTIONS',
+      symbol: 'NIFTY 24800 CE',
+      entryPrice: 120,
+      stopLoss: 85,
+      optionPremium: 120,
+      optionStopLossPremium: 85,
+      lotSize: 75,
+      config: cfg,
+      snapshot: snap,
+    });
+    expect(optTooRisky.allowed).toBe(false);
+    expect(optTooRisky.quantity).toBe(0);
+
+    // Restricted symbol -> MUST REJECT
+    const restricted = capitalAllocationManager.calculatePositionSize({
+      instrumentType: 'EQUITY',
+      symbol: 'IDEA',
+      entryPrice: 12,
+      stopLoss: 11,
+      lotSize: 1,
+      config: cfg,
+      snapshot: snap,
+    });
+    expect(restricted.allowed).toBe(false);
+  });
+
+  it('enforces weekly loss cap and daily trade deduplication (partial fills, cancelled & uncertain orders)', () => {
+    const now = new Date('2026-12-18T05:30:00Z');
+    const cfg = { ...DEFAULT_AUTO_CAPITAL_CONFIG, maxWeeklyLossRs: 2500, maxDailyCompletedEntries: 3 };
+
+    const weeklyLosses = [1, 2].map((i) => ({
+      id: `wk-${i}`,
+      positionId: `p-${i}`,
+      symbol: 'RELIANCE',
+      direction: 'LONG' as const,
+      product: 'INTRADAY' as const,
+      strategy: 'VWAP Breakout',
+      timeframe: '5m' as const,
+      entryTime: '2026-12-16T04:30:00Z',
+      exitTime: '2026-12-16T05:00:00Z',
+      entryPrice: 1300,
+      exitPrice: 1285,
+      quantity: 100,
+      stopLoss: 1285,
+      exitReason: 'STOP_LOSS' as const,
+      grossPnl: -1500,
+      chargesEstimate: 50,
+      netPnl: -1550,
+      rMultiple: -1.03,
+    }));
+    const wk = capitalAllocationManager.computeWeeklyLossStatus(cfg, weeklyLosses, now);
+    expect(wk.breached).toBe(true);
+    expect(wk.weeklyRealizedNetPnl).toBe(-3100);
+
+    // Multiple fills sharing the SAME clientOrderId count as 1 entry; CANCELLED order counts as 0
+    const orders = [
+      {
+        id: 'o1a',
+        clientOrderId: 'CID-SAME-1',
+        symbol: 'SBIN',
+        side: 'BUY' as const,
+        orderType: 'MARKET' as const,
+        product: 'INTRADAY' as const,
+        quantity: 10,
+        requestedPrice: 800,
+        filledPrice: 800,
+        slippageApplied: 0,
+        stopLoss: 790,
+        target1: 815,
+        target2: 825,
+        target3: 835,
+        trailingSlEnabled: true,
+        strategyName: 'ORB',
+        timeframe: '5m' as const,
+        source: 'AUTO_PAPER' as const,
+        status: 'FILLED' as const,
+        createdAt: now.toISOString(),
+        updatedAt: now.toISOString(),
+        filledAt: now.toISOString(),
+      },
+      {
+        id: 'o1b',
+        clientOrderId: 'CID-SAME-1', // Same entry order second partial fill!
+        symbol: 'SBIN',
+        side: 'BUY' as const,
+        orderType: 'MARKET' as const,
+        product: 'INTRADAY' as const,
+        quantity: 5,
+        requestedPrice: 800,
+        filledPrice: 800.1,
+        slippageApplied: 0,
+        stopLoss: 790,
+        target1: 815,
+        target2: 825,
+        target3: 835,
+        trailingSlEnabled: true,
+        strategyName: 'ORB',
+        timeframe: '5m' as const,
+        source: 'AUTO_PAPER' as const,
+        status: 'FILLED' as const,
+        createdAt: now.toISOString(),
+        updatedAt: now.toISOString(),
+        filledAt: now.toISOString(),
+      },
+      {
+        id: 'o2-cancel',
+        clientOrderId: 'CID-CANCEL-2',
+        symbol: 'TCS',
+        side: 'BUY' as const,
+        orderType: 'LIMIT' as const,
+        product: 'INTRADAY' as const,
+        quantity: 5,
+        requestedPrice: 4100,
+        filledPrice: null,
+        slippageApplied: 0,
+        stopLoss: 4050,
+        target1: 4200,
+        target2: 4250,
+        target3: 4300,
+        trailingSlEnabled: true,
+        strategyName: 'VWAP',
+        timeframe: '5m' as const,
+        source: 'AUTO_PAPER' as const,
+        status: 'CANCELLED' as const,
+        createdAt: now.toISOString(),
+        updatedAt: now.toISOString(),
+      },
+    ];
+    const cnt = dailyTradeLimitManager.computeTodayCounter(cfg, orders, [], now);
+    expect(cnt.globalCompletedEntries).toBe(1);
+    expect(cnt.remainingDailySlots).toBe(2);
+  });
+
+  it('scores 10 priority factors transparently and revalidates queued signals before execution', () => {
+    const dataset = buildDemoScannerDataset('5m');
+    const openSession = getIndianMarketSession(new Date('2026-12-18T05:00:00Z'));
+    const sigs = evaluateSignalEngine({
+      items: dataset.items.slice(0, 10),
+      timeframe: '5m',
+      benchmarkChangePercent: dataset.benchmarkChangePercent,
+      sessionInfo: openSession,
+      config: DEFAULT_SIGNAL_ENGINE_CONFIG,
+      isDemoMode: true,
+    }).filter((s) => s.status === 'CONFIRMED');
+
+    expect(sigs.length).toBeGreaterThan(0);
+    const breakdown = signalPriorityEngine.evaluatePriority(sigs[0], {
+      weights: DEFAULT_PRIORITY_WEIGHTS,
+      historicalStats: buildStrategyHistoricalStats([]),
+    });
+    expect(breakdown.factors.length).toBe(10);
+    expect(breakdown.historicalSampleUsed).toBe(false);
+    expect(breakdown.totalScore).toBeGreaterThanOrEqual(0);
+    expect(breakdown.totalScore).toBeLessThanOrEqual(100);
+
+    const cfg = { ...DEFAULT_AUTO_CAPITAL_CONFIG, totalTradingCapital: 200000, maxRiskPctPerTrade: 2, maxEntryDeviationPct: 0.35 };
+    const snap = capitalAllocationManager.computeSnapshot(cfg, [], [], 0);
+    const nowMs = Date.now();
+    const qItem = {
+      id: 'q-test-1',
+      signalId: sigs[0].id,
+      dedupKey: sigs[0].dedupKey,
+      strategyId: sigs[0].strategyId,
+      strategyName: sigs[0].strategyName,
+      symbol: 'RELIANCE',
+      direction: 'BULLISH' as const,
+      timeframe: '5m' as const,
+      entryPrice: 1300,
+      stopLoss: 1285,
+      target1: 1325,
+      target2: 1340,
+      target3: 1355,
+      priorityScore: 88,
+      qualityScore: 84,
+      riskRewardT1: 1.67,
+      signalTimestamp: new Date(nowMs - 60000).toISOString(),
+      expiryTimestamp: new Date(nowMs + 600000).toISOString(),
+      validationStatus: 'VALID' as const,
+      lifecycleState: 'WAITING_POSITION_CLOSE' as const,
+      capitalRequirement: 13000,
+      riskRequirement: 150,
+      estimatedQuantity: 10,
+      freshness: 'DEMO' as const,
+    };
+
+    // 1. Live price deviates > 0.35% (1310 = +0.77%) -> REJECTED
+    const devRej = signalPriorityEngine.revalidateQueuedSignalBeforeExecution({
+      item: qItem,
+      livePrice: 1310,
+      config: cfg,
+      capitalSnapshot: snap,
+      nowMs,
+    });
+    expect(devRej.eligible).toBe(false);
+    expect(devRej.status).toBe('REJECTED');
+
+    // 2. Live price breached Stop-Loss (1284 <= 1285) -> REJECTED (setup invalidated)
+    const slRej = signalPriorityEngine.revalidateQueuedSignalBeforeExecution({
+      item: qItem,
+      livePrice: 1284,
+      config: cfg,
+      capitalSnapshot: snap,
+      nowMs,
+    });
+    expect(slRej.eligible).toBe(false);
+    expect(slRej.reason).toContain('invalidated');
+
+    // 3. Signal expired -> EXPIRED
+    const expRej = signalPriorityEngine.revalidateQueuedSignalBeforeExecution({
+      item: { ...qItem, expiryTimestamp: new Date(nowMs - 1000).toISOString() },
+      livePrice: 1301,
+      config: cfg,
+      capitalSnapshot: snap,
+      nowMs,
+    });
+    expect(expRej.eligible).toBe(false);
+    expect(expRej.status).toBe('EXPIRED');
+
+    // 4. Live price within deviation (1301 = +0.08%) -> VALID
+    const validReval = signalPriorityEngine.revalidateQueuedSignalBeforeExecution({
+      item: qItem,
+      livePrice: 1301,
+      config: cfg,
+      capitalSnapshot: snap,
+      nowMs,
+    });
+    expect(validReval.eligible).toBe(true);
+    expect(validReval.recalculatedQty).toBeGreaterThan(0);
+  });
+
+  it('prevents concurrent race conditions and blocks uncertain execution states in ExecutionLockManager', () => {
+    executionLockManager.clearUncertainState();
+    const cfg = { ...DEFAULT_AUTO_CAPITAL_CONFIG, totalTradingCapital: 100000 };
+    const snap = capitalAllocationManager.computeSnapshot(cfg, [], [], 0);
+    const counter = dailyTradeLimitManager.computeTodayCounter(cfg, [], []);
+    const wk = capitalAllocationManager.computeWeeklyLossStatus(cfg, []);
+
+    const baseLockReq = {
+      holder: 'StrategyA',
+      symbol: 'RELIANCE',
+      requiredCapital: 5000,
+      positions: [],
+      orders: [],
+      dailyCounter: counter,
+      capitalSnapshot: snap,
+      weeklyLoss: wk,
+      dailyNetPnl: 0,
+      config: cfg,
+      riskGuard: DEFAULT_RISK_GUARD_STATE,
+    };
+
+    const first = executionLockManager.acquire(baseLockReq);
+    expect(first.acquired).toBe(true);
+    expect(first.token).not.toBeNull();
+
+    // Concurrent second strategy attempts to acquire lock simultaneously -> MUST BE BLOCKED
+    const second = executionLockManager.acquire({ ...baseLockReq, holder: 'StrategyB', symbol: 'INFY' });
+    expect(second.acquired).toBe(false);
+    expect(second.reason).toContain('Race condition prevented');
+
+    executionLockManager.release(first.token);
+
+    // Uncertain execution state -> MUST BLOCK until cleared
+    executionLockManager.markUncertainState('Broker ACK timed out');
+    const blockedUncertain = executionLockManager.acquire(baseLockReq);
+    expect(blockedUncertain.acquired).toBe(false);
+    expect(blockedUncertain.reason).toContain('uncertain');
+
+    executionLockManager.clearUncertainState();
+    const cleared = executionLockManager.acquire(baseLockReq);
+    expect(cleared.acquired).toBe(true);
+    executionLockManager.release(cleared.token);
   });
 });

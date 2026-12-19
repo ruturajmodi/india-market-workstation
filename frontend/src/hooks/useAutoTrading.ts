@@ -3,6 +3,7 @@ import {
   capitalAllocationManager,
   centralExecutionController,
   dailyTradeLimitManager,
+  executionLockManager,
   liveExecutionSafetyController,
   multiStrategyEngine,
 } from '../services/autoTrading';
@@ -58,6 +59,7 @@ export function useAutoTrading({
   const [loading, setLoading] = useState(false);
   const [runningCycle, setRunningCycle] = useState(false);
   const [lastCycleSummary, setLastCycleSummary] = useState<CentralCycleSummary | null>(null);
+  const [lockState, setLockState] = useState(() => executionLockManager.getState());
   const [notice, setNotice] = useState<string | null>(null);
 
   const loadState = useCallback(async () => {
@@ -120,6 +122,11 @@ export function useAutoTrading({
     [preferences.autoCapitalConfig, positions, orders, todayStats.allRealizedNet]
   );
 
+  const weeklyLoss = useMemo(
+    () => capitalAllocationManager.computeWeeklyLossStatus(preferences.autoCapitalConfig, journal),
+    [preferences.autoCapitalConfig, journal]
+  );
+
   const dailyCounter = useMemo(
     () => dailyTradeLimitManager.computeTodayCounter(preferences.autoCapitalConfig, orders, journal),
     [preferences.autoCapitalConfig, orders, journal]
@@ -142,7 +149,10 @@ export function useAutoTrading({
 
   const automationStatus: AutomationStatus = useMemo(() => {
     if (preferences.riskGuardState.killSwitchActive) return 'KILL_SWITCH';
-    if (todayStats.netDailyPnl <= -Math.abs(preferences.autoCapitalConfig.maxDailyLossRs)) {
+    if (
+      todayStats.netDailyPnl <= -Math.abs(preferences.autoCapitalConfig.maxDailyLossRs) ||
+      weeklyLoss.breached
+    ) {
       return 'LOCKED_RISK';
     }
     if (preferences.riskGuardState.dailyLocked && !preferences.riskGuardState.manualOverrideActive) {
@@ -156,6 +166,7 @@ export function useAutoTrading({
     preferences.autoCapitalConfig.maxDailyLossRs,
     preferences.autoTradingEnabled,
     todayStats.netDailyPnl,
+    weeklyLoss.breached,
     dailyCounter.remainingDailySlots,
     openPositions.length,
     queue.length,
@@ -321,6 +332,7 @@ export function useAutoTrading({
       ]);
 
       setLastCycleSummary(output.summary);
+      setLockState(executionLockManager.getState());
       setNotice(
         `${output.summary.message} (Multi-Strategy Scan: ${scanOut.validSignals.length} passed 12/12 gates, ${scanOut.rejectedCandidates.length} rejected.)`
       );
@@ -384,6 +396,12 @@ export function useAutoTrading({
     setNotice('Auto Execution History cleared.');
   }, []);
 
+  const clearUncertainLock = useCallback(() => {
+    executionLockManager.clearUncertainState();
+    setLockState(executionLockManager.getState());
+    setNotice('Uncertain execution lock cleared after reconciliation.');
+  }, []);
+
   const toggleAutomation = useCallback(() => {
     onUpdatePreferences({ autoTradingEnabled: !preferences.autoTradingEnabled });
   }, [onUpdatePreferences, preferences.autoTradingEnabled]);
@@ -401,7 +419,9 @@ export function useAutoTrading({
     evaluatedCandidates,
     todayStats,
     capitalSnapshot,
+    weeklyLoss,
     dailyCounter,
+    lockState,
     safetyCheck,
     automationStatus,
     rejectedTodayCount,
@@ -414,6 +434,7 @@ export function useAutoTrading({
     closeOpenPositionManually,
     clearQueue,
     clearExecutionHistory,
+    clearUncertainLock,
     toggleAutomation,
     reload: loadState,
   };

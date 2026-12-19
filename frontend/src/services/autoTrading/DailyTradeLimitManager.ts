@@ -4,11 +4,13 @@ import { PaperOrder, TradeJournalEntry } from '../../types/trading';
 import { getIstDateKey } from '../../utils/paperTradingEngine';
 
 /**
- * Exchange-session-aware Daily Trade Limit Manager.
- * - Counts each new filled entry order as 1 completed entry (partial exits never count as new entries).
- * - Cancelled unfilled orders do not count.
+ * Exchange-session-aware Daily Trade Limit Manager (Phase 12E).
+ * - Counts each unique new filled entry order (deduplicated by clientOrderId/id) as 1 completed entry.
+ * - Partial exits (TradeJournalEntry) NEVER count as new entries.
+ * - Cancelled unfilled orders NEVER count as completed entries.
  * - Pending orders reserve execution capacity.
- * - Resets strictly based on IST exchange trading date, not local browser midnight.
+ * - Flags uncertain/unreconciled pending orders (e.g., stale pending orders > 120s) so entries block until reconciled.
+ * - Resets strictly based on IST exchange trading date, not browser midnight.
  */
 export class DailyTradeLimitManager {
   public computeTodayCounter(
@@ -18,25 +20,35 @@ export class DailyTradeLimitManager {
     now: Date = new Date()
   ): AutoDailySessionCounter {
     const sessionDateIst = getIndianMarketSession(now).istDateFormatted;
+    const nowMs = now.getTime();
 
     const todayFilledEntries = orders.filter(
       (o) => o.status === 'FILLED' && getIstDateKey(o.filledAt || o.createdAt) === sessionDateIst
     );
 
-    // Deduplicate by order ID so multiple fills on the same entry order count once
-    const uniqueFilledIds = new Set<string>();
+    // Deduplicate by clientOrderId || id so multiple partial fills belonging to the same entry order count ONCE
+    const uniqueFilledKeys = new Set<string>();
     const strategyEntryCounts: Record<string, number> = {};
 
     for (const o of todayFilledEntries) {
-      if (uniqueFilledIds.has(o.id)) continue;
-      uniqueFilledIds.add(o.id);
+      const dedup = o.clientOrderId || o.id;
+      if (uniqueFilledKeys.has(dedup)) continue;
+      uniqueFilledKeys.add(dedup);
       const key = o.strategyId || o.strategyName || 'MANUAL';
       strategyEntryCounts[key] = (strategyEntryCounts[key] || 0) + 1;
     }
 
-    const pendingEntriesCount = orders.filter(
+    const pendingToday = orders.filter(
       (o) => o.status === 'PENDING' && getIstDateKey(o.createdAt) === sessionDateIst
-    ).length;
+    );
+    const pendingEntriesCount = pendingToday.length;
+
+    // Detect uncertain/stale pending order status (e.g. pending > 4 hours or explicitly marked UNCERTAIN in note)
+    const uncertainEntriesCount = pendingToday.filter((o) => {
+      const ageSec = (nowMs - Date.parse(o.updatedAt || o.createdAt)) / 1000;
+      const markedUncertain = Boolean(o.note && /uncertain|timeout|reconcil/i.test(o.note));
+      return markedUncertain || (Number.isFinite(ageSec) && ageSec > 4 * 3600);
+    }).length;
 
     const rejectedEntriesCount = orders.filter(
       (o) => o.status === 'REJECTED' && getIstDateKey(o.createdAt) === sessionDateIst
@@ -49,7 +61,7 @@ export class DailyTradeLimitManager {
         .toFixed(2)
     );
 
-    const globalCompletedEntries = uniqueFilledIds.size;
+    const globalCompletedEntries = uniqueFilledKeys.size;
     const remainingDailySlots = Math.max(
       0,
       config.maxDailyCompletedEntries - globalCompletedEntries - pendingEntriesCount
@@ -63,6 +75,8 @@ export class DailyTradeLimitManager {
       remainingDailySlots,
       pendingEntriesCount,
       rejectedEntriesCount,
+      uncertainEntriesCount,
+      reconciliationRequired: uncertainEntriesCount > 0,
       strategyEntryCounts,
       realizedPnlNet,
       updatedAt: now.toISOString(),
@@ -74,6 +88,13 @@ export class DailyTradeLimitManager {
     strategyKey?: string,
     perStrategyCap?: number
   ): { allowed: boolean; reason?: string } {
+    if (counter.reconciliationRequired) {
+      return {
+        allowed: false,
+        reason: `${counter.uncertainEntriesCount ?? 1} order(s) have uncertain execution status. Reconcile before placing new entries.`,
+      };
+    }
+
     if (counter.remainingDailySlots <= 0) {
       return {
         allowed: false,

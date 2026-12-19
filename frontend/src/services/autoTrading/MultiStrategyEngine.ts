@@ -17,7 +17,7 @@ import { TradingSignal } from '../../types/signals';
 import { PaperOrder, PaperPosition, TradeJournalEntry } from '../../types/trading';
 import { calculateATR, calculateVWAP } from '../../utils/indicators';
 import { evaluateSignalEngine, roundToTick } from '../../utils/signalEngine';
-import { signalPriorityEngine } from './SignalPriorityEngine';
+import { buildStrategyHistoricalStats, signalPriorityEngine } from './SignalPriorityEngine';
 import {
   getStrategyCooldownStatus,
   isWithinIstSessionWindow,
@@ -239,6 +239,7 @@ export class MultiStrategyEngine {
         : [];
 
     const itemBySymbol = new Map(input.items.map((it) => [it.symbol, it]));
+    const historicalStats = buildStrategyHistoricalStats(input.journal);
     const strategySummaries: MultiStrategySummaryItem[] = [];
     const allCandidates: MultiStrategyEvaluatedCandidate[] = [];
     const validSignals: TradingSignal[] = [];
@@ -332,7 +333,12 @@ export class MultiStrategyEngine {
           now,
         });
 
-        const priorityScore = signalPriorityEngine.computePriorityScore(calibrated);
+        const priorityScore = signalPriorityEngine.evaluatePriority(calibrated, {
+          weights: input.autoCapitalConfig.priorityWeights,
+          historicalStats,
+          signalExpiryMinutes: input.autoCapitalConfig.signalExpiryMinutes,
+          nowMs,
+        }).totalScore;
         const candidate: MultiStrategyEvaluatedCandidate = {
           id: `msc-${strat.id}-${calibrated.symbol}-${allCandidates.length}`,
           autoStrategyId: strat.id,

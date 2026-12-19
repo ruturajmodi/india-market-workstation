@@ -197,6 +197,8 @@ export interface AutoCapitalConfig {
   signalExpiryMinutes: number;          // Default: 15 min
   maxEntryDeviationPct: number;         // Default: 0.35%
   operatingPolicy: 'WAIT';              // Mandatory default: WAIT (never rotate/replace open trade)
+  priorityWeights: PriorityWeightConfig;
+  restrictedInstruments: string[];
 }
 
 export interface CapitalAllocationSnapshot {
@@ -218,6 +220,8 @@ export interface AutoDailySessionCounter {
   remainingDailySlots: number;
   pendingEntriesCount: number;
   rejectedEntriesCount: number;
+  uncertainEntriesCount?: number;
+  reconciliationRequired?: boolean;
   strategyEntryCounts: Record<string, number>;
   realizedPnlNet: number;
   updatedAt: string;
@@ -239,6 +243,7 @@ export interface QueuedAutoSignal {
   target2: number;
   target3: number;
   priorityScore: number;
+  priorityBreakdown?: PriorityScoreBreakdown;
   qualityScore: number;
   riskRewardT1: number;
   signalTimestamp: string;
@@ -297,4 +302,98 @@ export interface ArchitectureModuleHealth {
   status: 'ACTIVE' | 'REUSED' | 'FOUNDATION_LOCKED';
   ownerFile: string;
   role: string;
+}
+
+export interface PriorityWeightConfig {
+  confirmationStrength: number;
+  trendAlignment: number;
+  volumeConfirmation: number;
+  marketStructure: number;
+  entryQuality: number;
+  riskRewardRatio: number;
+  stopLossDistance: number;
+  executionCost: number;
+  signalFreshness: number;
+  historicalPerformance: number;
+}
+
+export interface PriorityScoreFactor {
+  key: keyof PriorityWeightConfig;
+  label: string;
+  weight: number;
+  normalizedScore: number; // 0..1
+  weightedPoints: number;
+  detail: string;
+}
+
+export interface PriorityScoreBreakdown {
+  totalScore: number; // 0..100
+  historicalSampleUsed: boolean;
+  factors: PriorityScoreFactor[];
+}
+
+export type SizingInstrumentType = 'EQUITY' | 'OPTIONS';
+
+export interface PositionSizingRequest {
+  instrumentType?: SizingInstrumentType;
+  symbol?: string;
+  entryPrice: number;
+  stopLoss: number;
+  lotSize?: number;
+  /** Options-specific premium risk inputs (never use underlying index SL as option risk) */
+  optionPremium?: number;
+  optionStopLossPremium?: number;
+  brokerMarginPerLot?: number;
+  estimatedChargesPerLot?: number;
+  config: AutoCapitalConfig;
+  snapshot: CapitalAllocationSnapshot;
+}
+
+export interface PositionSizingCheck {
+  label: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface PositionSizingResult {
+  instrumentType: SizingInstrumentType;
+  allowed: boolean;
+  quantity: number;
+  lots: number;
+  lotSize: number;
+  riskPerUnit: number;
+  capitalRequired: number;
+  marginRequired: number;
+  estimatedCharges: number;
+  riskRequired: number;
+  effectiveAllocationPct: number;
+  effectiveRiskPct: number;
+  checks: PositionSizingCheck[];
+  reason?: string;
+}
+
+export interface WeeklyLossStatus {
+  weekKey: string; // e.g. 2026-W51 (IST ISO week)
+  weeklyRealizedNetPnl: number;
+  maxWeeklyLossRs: number;
+  remainingWeeklyBufferRs: number;
+  breached: boolean;
+}
+
+export interface ExecutionLockCheck {
+  key: string;
+  label: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface ExecutionLockState {
+  locked: boolean;
+  holder: string | null;
+  acquiredAt: string | null;
+  uncertainExecutionBlocked: boolean;
+  uncertainReason: string | null;
+  lastCheckPassed: boolean;
+  lastChecks: ExecutionLockCheck[];
+  lastCheckedAt: string | null;
 }
