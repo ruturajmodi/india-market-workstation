@@ -1,9 +1,9 @@
-# Workstation Architecture (`v1.4.0` — Phase 13 Automated Paper Trading Engine)
+# Workstation Architecture (`v1.5.0` — Phase 14 Portfolio Backtesting & Analytics)
 
-## 1. End-to-End Automated Paper Trading Workflow
-`Market Data → Position Management Engine (Partial Fill Completion, Gap-Aware SL, TP1–T3 Partial Booking, Trailing SL, Strategy Invalidation, 15:15 IST Session-End Exit) → MultiStrategyEngine (8 Strategies) → SignalValidator (12 Gates) → SignalPriorityEngine (10 Factors + Queue Revalidation) → CapitalAllocationManager & DailyTradeLimitManager → ExecutionLockManager → AutomatedPaperExecutionEngine (Spread, Slippage, Latency, Partial Fills, Gaps, Charges) → Trade Journal & 14-State Lifecycle Log`
+## 1. Combined Portfolio Backtesting Architecture (`PortfolioBacktestEngine.ts`)
+- Precomputes strictly causal per-symbol indicators (`VWAP`, `EMA 8/13/20`, `RSI 14`, `ATR 14`, `Supertrend 10/3`, trailing 20-bar volume, `9:30–9:35` IST ORB, and causal market regime).
+- Walks chronologically across a unified timestamp timeline enforcing the **exact central controller rules** (1 simultaneous open position under WAIT policy, 3 daily entries/IST session, live capital & risk sizing, daily/weekly loss locks, priority ranking, expiry, entry deviation, gap handling, partial TP exits, trailing stops, spread, slippage & NSE statutory charges).
+- Prevents look-ahead bias (`entryTime > signalTime` strictly on every executed trade) and avoids naive addition of independent strategy profits.
 
-## 2. Phase 13 Safety & Persistence Guarantees
-- **Strict Paper Isolation:** `AutomatedPaperExecutionEngine.ts` has zero references to `liveBrokerClient` or `/api/broker/*`.
-- **WAIT Policy Enforcement:** Stronger signals never close or replace an active position; after confirmed closure, the Priority Queue is revalidated immediately and at most ONE eligible setup executes.
-- **IndexedDB Schema (`india_market_workstation_db`, v10 — 17 Object Stores):** Non-destructively adds `autoLifecycleLog` (included in full JSON Backup Export/Import).
+## 2. Persistence Schema (`india_market_workstation_db`, v11 — 18 Object Stores)
+Non-destructively migrates `v10 → v11` by adding `portfolioBacktestRuns`, included in full JSON Backup Export/Import.

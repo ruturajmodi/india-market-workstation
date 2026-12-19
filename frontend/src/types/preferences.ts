@@ -15,6 +15,7 @@ import {
   AutoDailySessionCounter,
   AutoExecutionRecord,
   PaperSimulationConfig,
+  PortfolioBacktestResult,
   QueuedAutoSignal,
   TradeLifecycleTransition,
 } from './autoTrading';
@@ -93,5 +94,6 @@ export interface StorageBackupPayload {
     autoExecutionLog?: AutoExecutionRecord[];
     autoDailyStats?: AutoDailySessionCounter[];
     autoLifecycleLog?: TradeLifecycleTransition[];
+    portfolioBacktestRuns?: PortfolioBacktestResult[];
   };
 }

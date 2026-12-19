@@ -38,8 +38,14 @@ import {
 } from '../utils/paperTradingEngine';
 import { DEFAULT_AUTO_CAPITAL_CONFIG, DEFAULT_AUTO_STRATEGIES, DEFAULT_PAPER_SIMULATION_CONFIG, DEFAULT_PRIORITY_WEIGHTS } from '../config/autoTradingConfig';
 import {
+  DEFAULT_PERFORMANCE_FILTERS,
+  DEFAULT_PORTFOLIO_BACKTEST_CONFIG,
   automatedPaperExecutionEngine,
   buildStrategyHistoricalStats,
+  computeExtendedPerformanceMetrics,
+  evaluatePaperToLiveReadiness,
+  filterPortfolioTrades,
+  runCombinedPortfolioBacktest,
   capitalAllocationManager,
   centralExecutionController,
   computeIstWindowOpeningRange,
@@ -1191,5 +1197,139 @@ describe('Phase 13 — Automated Paper Trading Engine, Realistic Simulation & 14
     );
     expect(invCheck.invalidated).toBe(true);
     expect(invCheck.basis).toContain('Supertrend flipped BEARISH');
+  });
+});
+describe('Phase 14 — Combined Portfolio Backtesting, 13-Metric Analytics & 7-Pillar Readiness', () => {
+  it('simulates actual central execution rules across multiple symbols without overlapping positions or look-ahead', () => {
+    const syms = ['NIFTY 50', 'RELIANCE', 'HDFCBANK'];
+    const candlesBySymbol: Record<string, NormalizedCandle[]> = {};
+    for (const sym of syms) {
+      candlesBySymbol[sym] = buildDemoHistoricalRangeCandles(sym, '15m', '2026-11-01', '2026-12-18');
+    }
+
+    const res = runCombinedPortfolioBacktest(
+      candlesBySymbol,
+      {
+        ...DEFAULT_PORTFOLIO_BACKTEST_CONFIG,
+        symbols: syms,
+        startDate: '2026-11-01',
+        endDate: '2026-12-18',
+        maxSimultaneousPositions: 1,
+        maxDailyCompletedEntries: 3,
+      },
+      { freshness: 'DEMO', provider: 'test-portfolio' }
+    );
+
+    expect(res.barsEvaluated).toBeGreaterThan(50);
+
+    // 1. Verify ZERO look-ahead bias: every entryTime is strictly AFTER signalTime
+    for (const t of res.trades) {
+      expect(Date.parse(t.entryTime)).toBeGreaterThan(Date.parse(t.signalTime));
+      expect(t.holdingMinutes).toBeGreaterThan(0);
+    }
+
+    // 2. Verify ONE-POSITION-AT-A-TIME across ALL symbols: no two trades overlap in time
+    const sorted = [...res.trades].sort((a, b) => Date.parse(a.entryTime) - Date.parse(b.entryTime));
+    for (let i = 1; i < sorted.length; i += 1) {
+      expect(Date.parse(sorted[i].entryTime)).toBeGreaterThanOrEqual(Date.parse(sorted[i - 1].exitTime));
+    }
+
+    // 3. Verify DAILY TRADE LIMIT (<= 3 completed entries per IST day across entire portfolio)
+    const countByDay = new Map<string, number>();
+    for (const t of sorted) {
+      const day = t.entryDateIst.split(' ')[0];
+      countByDay.set(day, (countByDay.get(day) || 0) + 1);
+    }
+    for (const cnt of countByDay.values()) {
+      expect(cnt).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it('computes all 13 extended metrics (consecutive streaks, holding duration, brokerage & slippage impact) and 7 filters', () => {
+    const mkTrade = (
+      idx: number,
+      netPnl: number,
+      grossPnl: number,
+      charges: number,
+      slip: number,
+      holdMin: number,
+      symbol: string,
+      direction: 'LONG' | 'SHORT',
+      sessionWindow: 'OPEN_DRIVE' | 'MORNING_TREND',
+      marketCondition: 'TRENDING' | 'RANGE_BOUND'
+    ) => ({
+      id: `t-${idx}`,
+      symbol,
+      autoStrategyId: 'ORB_930_935' as const,
+      strategyName: '9:30–9:35 Opening Range Breakout',
+      direction,
+      timeframe: '15m' as const,
+      sessionWindow,
+      marketCondition,
+      signalTime: `2026-12-1${idx}T04:00:00Z`,
+      entryTime: `2026-12-1${idx}T04:15:00Z`,
+      exitTime: `2026-12-1${idx}T04:45:00Z`,
+      entryDateIst: `1${idx}-12-2026 09:45`,
+      signalPrice: 1000,
+      entryPrice: 1001,
+      exitPrice: netPnl > 0 ? 1020 : 990,
+      stopLoss: 990,
+      target1: 1020,
+      target2: 1030,
+      target3: 1040,
+      quantity: 10,
+      priorityScore: 85,
+      grossPnl,
+      charges,
+      slippageAndSpreadCost: slip,
+      netPnl,
+      rMultiple: netPnl > 0 ? 1.5 : -1.0,
+      holdingMinutes: holdMin,
+      barsHeld: 2,
+      exitReason: netPnl > 0 ? 'TARGET_1' : 'STOP_LOSS',
+      gapHandled: false,
+      trailingSlTriggered: false,
+    });
+
+    const sampleTrades = [
+      mkTrade(1, 500, 560, 40, 20, 30, 'RELIANCE', 'LONG', 'OPEN_DRIVE', 'TRENDING'),
+      mkTrade(2, 600, 660, 40, 20, 40, 'RELIANCE', 'LONG', 'OPEN_DRIVE', 'TRENDING'),
+      mkTrade(3, 400, 460, 40, 20, 20, 'SBIN', 'LONG', 'MORNING_TREND', 'TRENDING'),
+      mkTrade(4, -300, -240, 40, 20, 15, 'HDFCBANK', 'SHORT', 'MORNING_TREND', 'RANGE_BOUND'),
+      mkTrade(5, -250, -190, 40, 20, 25, 'HDFCBANK', 'SHORT', 'MORNING_TREND', 'RANGE_BOUND'),
+    ];
+
+    const { metrics } = computeExtendedPerformanceMetrics(sampleTrades, 100000);
+    expect(metrics.totalTrades).toBe(5);
+    expect(metrics.maxConsecutiveWins).toBe(3);
+    expect(metrics.maxConsecutiveLosses).toBe(2);
+    expect(metrics.avgHoldingMinutes).toBe(26);
+    expect(metrics.totalBrokerageCharges).toBe(200);
+    expect(metrics.totalSlippageImpact).toBe(100);
+    expect(metrics.totalCostImpact).toBe(300);
+    expect(metrics.netPnl).toBe(950);
+
+    // Filter by Market Condition = RANGE_BOUND & Direction = SHORT -> 2 trades
+    const filtered = filterPortfolioTrades(sampleTrades, {
+      ...DEFAULT_PERFORMANCE_FILTERS,
+      direction: 'SHORT',
+      marketCondition: 'RANGE_BOUND',
+    });
+    expect(filtered.length).toBe(2);
+    expect(filtered.every((t) => t.symbol === 'HDFCBANK')).toBe(true);
+  });
+
+  it('evaluates all 7 Paper-to-Live Readiness pillars strictly as informational', () => {
+    const report = evaluatePaperToLiveReadiness({
+      journal: [],
+      executionLog: [],
+      capitalConfig: DEFAULT_AUTO_CAPITAL_CONFIG,
+      riskGuard: DEFAULT_RISK_GUARD_STATE,
+      latestPortfolioBacktest: null,
+    });
+
+    expect(report.pillars.length).toBe(7);
+    expect(report.verdictLabel).toBe('NOT_READY_YET');
+    expect(report.disclaimer.toLowerCase()).toContain('informational only');
   });
 });

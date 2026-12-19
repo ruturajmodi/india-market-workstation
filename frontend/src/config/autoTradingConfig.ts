@@ -644,8 +644,8 @@ export const CENTRAL_ARCHITECTURE_MODULES: ArchitectureModuleHealth[] = [
     id: 'performance-analytics',
     name: 'Performance Analytics',
     status: 'REUSED',
-    ownerFile: 'utils/analyticsEngine.ts',
-    role: 'Equity curve, max drawdown, expectancy, strategy attribution & P&L calendar.',
+    ownerFile: 'services/autoTrading/PortfolioBacktestEngine.ts + utils/analyticsEngine.ts',
+    role: 'Combined central-rule portfolio backtesting, 13-metric analytics & 7-pillar Paper-to-Live readiness.',
   },
   {
     id: 'broker-adapter',

@@ -1,3 +1,4 @@
+import { EquityCurvePoint } from './backtesting';
 import { DataFreshness, Timeframe } from './market';
 import { SignalDirection, StrategyId } from './signals';
 
@@ -442,4 +443,204 @@ export interface PaperSimulationFillReport {
   estimatedCharges: number;
   rejectionReason?: string;
   transitions: TradeLifecycleTransition[];
+}
+
+// =========================================================
+// PHASE 14 — PORTFOLIO BACKTESTING, ANALYTICS & READINESS
+// =========================================================
+export type MarketConditionRegime = 'TRENDING' | 'RANGE_BOUND' | 'HIGH_VOLATILITY';
+
+export type TradingSessionWindow =
+  | 'OPEN_DRIVE'     // 09:15–10:00 IST
+  | 'MORNING_TREND'  // 10:00–11:30 IST
+  | 'MIDDAY'         // 11:30–13:30 IST
+  | 'AFTERNOON'      // 13:30–14:30 IST
+  | 'CLOSING_HOUR'   // 14:30–15:30 IST
+  | 'SWING';
+
+export interface PerformanceFilterState {
+  strategy: string; // 'ALL' or strategy name
+  symbol: string;   // 'ALL' or symbol
+  timeframe: 'ALL' | Timeframe;
+  startDate: string; // YYYY-MM-DD or ''
+  endDate: string;   // YYYY-MM-DD or ''
+  direction: 'ALL' | 'LONG' | 'SHORT';
+  session: 'ALL' | TradingSessionWindow;
+  marketCondition: 'ALL' | MarketConditionRegime;
+}
+
+export interface PortfolioBacktestConfig {
+  symbols: string[];
+  enabledAutoStrategies: AutoStrategyId[];
+  timeframe: Timeframe;
+  startDate: string; // YYYY-MM-DD
+  endDate: string;   // YYYY-MM-DD
+  directionFilter: 'BOTH' | 'BULLISH' | 'BEARISH';
+  sessionFilter: 'ALL' | TradingSessionWindow;
+  marketConditionFilter: 'ALL' | MarketConditionRegime;
+  totalTradingCapital: number;
+  maxAllocationPctPerTrade: number;
+  maxRiskPctPerTrade: number;
+  maxDailyLossRs: number;
+  maxWeeklyLossRs: number;
+  maxSimultaneousPositions: number;
+  maxDailyCompletedEntries: number;
+  signalExpiryMinutes: number;
+  maxEntryDeviationPct: number;
+  bidAskSpreadBps: number;
+  slippageBps: number;
+  slAtrMult: number;
+  maxSlAtrMult: number;
+  tp1R: number;
+  tp2R: number;
+  tp3R: number;
+  tp1BookPct: number;
+  tp2BookPct: number;
+  tp3BookPct: number;
+  trailSlAfterT1: boolean;
+  enableGapHandling: boolean;
+  enableSessionEndExit: boolean;
+  sessionEndExitIst: string;
+  maxHoldingBars: number;
+}
+
+export interface PortfolioBacktestTrade {
+  id: string;
+  symbol: string;
+  autoStrategyId: AutoStrategyId;
+  strategyName: string;
+  direction: 'LONG' | 'SHORT';
+  timeframe: Timeframe;
+  sessionWindow: TradingSessionWindow;
+  marketCondition: MarketConditionRegime;
+  signalTime: string;
+  entryTime: string;
+  exitTime: string;
+  entryDateIst: string;
+  signalPrice: number;
+  entryPrice: number;
+  exitPrice: number;
+  stopLoss: number;
+  target1: number;
+  target2: number;
+  target3: number;
+  quantity: number;
+  priorityScore: number;
+  grossPnl: number;
+  charges: number;
+  slippageAndSpreadCost: number;
+  netPnl: number;
+  rMultiple: number;
+  holdingMinutes: number;
+  barsHeld: number;
+  exitReason: string;
+  gapHandled: boolean;
+  trailingSlTriggered: boolean;
+}
+
+export interface ExtendedPerformanceMetrics {
+  totalTrades: number;
+  winningTrades: number;
+  losingTrades: number;
+  breakevenTrades: number;
+  winRate: number;
+  grossProfit: number;
+  grossLoss: number;
+  grossPnl: number;
+  netPnl: number;
+  avgProfit: number;
+  avgLoss: number;
+  profitFactor: number | null;
+  maxDrawdownRs: number;
+  maxDrawdownPct: number;
+  expectancyRs: number;
+  expectancyR: number;
+  avgAchievedRR: number;
+  maxConsecutiveWins: number;
+  maxConsecutiveLosses: number;
+  avgHoldingMinutes: number;
+  avgHoldingBars: number;
+  totalBrokerageCharges: number;
+  totalSlippageImpact: number;
+  totalCostImpact: number;
+  costImpactPctOfGross: number;
+  endingEquity: number;
+  returnPct: number;
+}
+
+export interface PortfolioBreakdownRow {
+  key: string;
+  label: string;
+  trades: number;
+  wins: number;
+  losses: number;
+  winRate: number;
+  grossPnl: number;
+  charges: number;
+  slippageCost: number;
+  netPnl: number;
+  profitFactor: number | null;
+  avgR: number;
+  avgHoldMin: number;
+}
+
+export interface PortfolioSimulationAudit {
+  totalRawSignalsDetected: number;
+  executedTradesCount: number;
+  simultaneousConflictBars: number;
+  queuedUnderWaitPolicy: number;
+  expiredInQueueCount: number;
+  skippedDueToDailyLimit: number;
+  skippedDueToCapitalOrRisk: number;
+  skippedDueToEntryDeviation: number;
+  skippedDueToGapPastSl: number;
+  skippedDueToLossCircuitBreaker: number;
+}
+
+export interface PortfolioBacktestResult {
+  id: string;
+  name: string;
+  createdAt: string;
+  freshness: DataFreshness;
+  provider: string;
+  barsEvaluated: number;
+  config: PortfolioBacktestConfig;
+  metrics: ExtendedPerformanceMetrics;
+  audit: PortfolioSimulationAudit;
+  trades: PortfolioBacktestTrade[];
+  equityCurve: EquityCurvePoint[];
+  byStrategy: PortfolioBreakdownRow[];
+  bySymbol: PortfolioBreakdownRow[];
+  bySession: PortfolioBreakdownRow[];
+  byMarketCondition: PortfolioBreakdownRow[];
+  policyNote: string;
+}
+
+export type ReadinessPillarStatus = 'MET' | 'PARTIAL' | 'NOT_MET';
+
+export interface ReadinessPillarEvaluation {
+  id:
+    | 'TRADE_SAMPLE'
+    | 'FORWARD_DURATION'
+    | 'NET_EXPECTANCY'
+    | 'DRAWDOWN_CONTROL'
+    | 'EXECUTION_RELIABILITY'
+    | 'STRATEGY_CONSISTENCY'
+    | 'RISK_INTEGRITY';
+  label: string;
+  status: ReadinessPillarStatus;
+  score: number; // 0..100
+  targetText: string;
+  observedText: string;
+  detail: string;
+}
+
+export interface PaperToLiveReadinessReport {
+  evaluatedAt: string;
+  overallScore: number; // 0..100 informational only
+  metCount: number;
+  totalPillars: number;
+  verdictLabel: 'NOT_READY_YET' | 'IN_PROGRESS' | 'INFORMATIONAL_CRITERIA_MET';
+  pillars: ReadinessPillarEvaluation[];
+  disclaimer: string;
 }

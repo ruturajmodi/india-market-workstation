@@ -26,3 +26,15 @@ export {
   CentralExecutionController,
 } from './CentralExecutionController';
 export { automatedPaperExecutionEngine, AutomatedPaperExecutionEngine } from './AutomatedPaperExecutionEngine';
+export {
+  DEFAULT_PERFORMANCE_FILTERS,
+  DEFAULT_PORTFOLIO_BACKTEST_CONFIG,
+  MARKET_CONDITION_LABELS,
+  SESSION_WINDOW_LABELS,
+  classifyIstSessionFromIso,
+  computeExtendedPerformanceMetrics,
+  evaluatePaperToLiveReadiness,
+  filterPortfolioTrades,
+  journalEntriesToPortfolioTrades,
+  runCombinedPortfolioBacktest,
+} from './PortfolioBacktestEngine';

@@ -1,34 +1,25 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
-  CheckCircle2,
   FlaskConical,
-  Info,
-  Lock,
   RefreshCw,
   X,
-  XCircle,
 } from 'lucide-react';
 import { AUTO_TRADING_SUBMENU } from '../config/autoTradingConfig';
 import { useAutoTrading } from '../hooks/useAutoTrading';
-import { AutoTradingSubTab } from '../types/autoTrading';
+import { AutoTradingSubTab, PortfolioBacktestResult } from '../types/autoTrading';
 import { ApiHealthSnapshot, MarketSessionInfo } from '../types/market';
 import { NavRouteId } from '../types/navigation';
 import { UserPreferences } from '../types/preferences';
-import {
-  computeTradingAnalytics,
-  journalToAnalyticsRecords,
-} from '../utils/analyticsEngine';
-import { PerformanceBreakdowns } from '../components/analytics/PerformanceBreakdowns';
 import { ActivePaperTradesPanel } from '../components/autoTrading/ActivePaperTradesPanel';
 import { AutoTradingDashboard } from '../components/autoTrading/AutoTradingDashboard';
+import { PaperToLiveReadinessPanel } from '../components/autoTrading/PaperToLiveReadinessPanel';
+import { StrategyPerformancePanel } from '../components/autoTrading/StrategyPerformancePanel';
 import { ExecutionHistoryPanel } from '../components/autoTrading/ExecutionHistoryPanel';
 import { CapitalAllocationPanel } from '../components/autoTrading/CapitalAllocationPanel';
 import { PriorityQueuePanel } from '../components/autoTrading/PriorityQueuePanel';
 import { EntryExitValidationPanel } from '../components/autoTrading/EntryExitValidationPanel';
 import { StrategyConfigPanel } from '../components/autoTrading/StrategyConfigPanel';
-import { Card } from '../components/common/Card';
-import { EmptyState } from '../components/common/EmptyState';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { RiskManagementPanel } from '../components/positions/RiskManagementPanel';
 import { indexedDbService } from '../services/storage';
@@ -50,6 +41,7 @@ export const AutoTradingPage: React.FC<AutoTradingPageProps> = ({
   isOnline,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<AutoTradingSubTab>('dashboard');
+  const [latestPortfolioBacktest, setLatestPortfolioBacktest] = useState<PortfolioBacktestResult | null>(null);
 
   const auto = useAutoTrading({
     preferences,
@@ -57,53 +49,6 @@ export const AutoTradingPage: React.FC<AutoTradingPageProps> = ({
     sessionInfo,
     isOnline,
   });
-
-  const analytics = useMemo(
-    () =>
-      computeTradingAnalytics(
-        journalToAnalyticsRecords(auto.journal),
-        preferences.autoCapitalConfig.totalTradingCapital
-      ),
-    [auto.journal, preferences.autoCapitalConfig.totalTradingCapital]
-  );
-
-  // Informational Paper-to-Live Readiness checks
-  const readinessChecks = useMemo(() => {
-    const minSample = 30;
-    const uniqueDays = new Set(auto.journal.map((j) => j.exitTime.slice(0, 10))).size;
-    return [
-      {
-        label: 'Adequate Paper Trade Sample (>= 30 closed trades)',
-        passed: analytics.totalTrades >= minSample,
-        detail: `${analytics.totalTrades} / ${minSample} closed paper trades logged.`,
-      },
-      {
-        label: 'Forward-Testing Duration (>= 10 active trading days)',
-        passed: uniqueDays >= 10,
-        detail: `${uniqueDays} / 10 distinct trading sessions logged.`,
-      },
-      {
-        label: 'Positive Net Expectancy After Statutory Costs',
-        passed: analytics.totalTrades > 0 && analytics.expectancyRs > 0,
-        detail: `Current expectancy: ₹${analytics.expectancyRs.toFixed(2)} / trade (${analytics.expectancyR}R).`,
-      },
-      {
-        label: 'Controlled Maximum Drawdown (< 10% of capital)',
-        passed: analytics.maxDrawdownPct < 10,
-        detail: `Max drawdown: -${analytics.maxDrawdownPct.toFixed(2)}% (-₹${analytics.maxDrawdownRs.toLocaleString('en-IN')}).`,
-      },
-      {
-        label: 'Central Execution Controller & WAIT Policy Verified',
-        passed: preferences.autoCapitalConfig.operatingPolicy === 'WAIT',
-        detail: `Max Simultaneous Positions = ${preferences.autoCapitalConfig.maxSimultaneousPositions}, Max Daily Entries = ${preferences.autoCapitalConfig.maxDailyCompletedEntries}.`,
-      },
-      {
-        label: 'Live Broker Authentication & Explicit User Authorisation',
-        passed: false,
-        detail: 'Locked OFF by default in Phase 10 (controlled live preparation unlocks only in Phase 16).',
-      },
-    ];
-  }, [analytics, auto.journal, preferences.autoCapitalConfig]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -114,7 +59,7 @@ export const AutoTradingPage: React.FC<AutoTradingPageProps> = ({
             label={preferences.demoModeEnabled ? 'DEMO DATA FEED' : `PROVIDER: ${preferences.activeProvider.toUpperCase()}`}
             tone={preferences.demoModeEnabled ? 'warning' : 'neutral'}
           />
-          <StatusBadge label="PHASE 13 AUTOMATED PAPER ENGINE" tone="info" />
+          <StatusBadge label="PHASE 14 PORTFOLIO BACKTEST & ANALYTICS" tone="info" />
           <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
             Mode: {auto.safetyCheck.effectiveMode} · TF: {preferences.defaultTimeframe}
           </span>
@@ -303,57 +248,29 @@ export const AutoTradingPage: React.FC<AutoTradingPageProps> = ({
         />
       ) : null}
 
-      {/* 9. STRATEGY PERFORMANCE (Reuses Phase 7 Analytics Engine) */}
+      {/* 9. PHASE 14 COMBINED PORTFOLIO BACKTEST & STRATEGY PERFORMANCE */}
       {activeSubTab === 'performance' ? (
-        auto.journal.length === 0 ? (
-          <Card title="Strategy Performance Analytics">
-            <EmptyState
-              title="No Closed Automated Trades Yet"
-              description="Close trades from Active Automated Trades or Positions to view strategy-wise win rate, profit factor, expectancy, and time-of-day breakdowns."
-            />
-          </Card>
-        ) : (
-          <PerformanceBreakdowns analytics={analytics} />
-        )
+        <StrategyPerformancePanel
+          journal={auto.journal}
+          capitalConfig={preferences.autoCapitalConfig}
+          simConfig={preferences.paperSimConfig}
+          defaultTimeframe={preferences.defaultTimeframe}
+          demoModeEnabled={preferences.demoModeEnabled}
+          activeProvider={preferences.activeProvider}
+          isOnline={isOnline}
+          onLatestBacktestChange={setLatestPortfolioBacktest}
+        />
       ) : null}
 
-      {/* 10. PAPER-TO-LIVE READINESS */}
+      {/* 10. PHASE 14 PAPER-TO-LIVE READINESS (7 PILLARS — INFORMATIONAL ONLY) */}
       {activeSubTab === 'readiness' ? (
-        <Card
-          title="Paper-to-Live Readiness Scorecard (Informational Only)"
-          subtitle="Evaluates forward-testing sample size, net expectancy after costs, drawdown, and risk integrity. Live automated execution remains strictly disabled by default."
-          headerRight={
-            <StatusBadge label="LIVE AUTOMATION LOCKED" tone="warning" />
-          }
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {readinessChecks.map((chk, idx) => (
-              <div key={idx} className={`audit-row ${chk.passed ? '' : ''}`}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 12.5 }}>
-                    {chk.passed ? (
-                      <CheckCircle2 size={14} className="text-up" />
-                    ) : idx === readinessChecks.length - 1 ? (
-                      <Lock size={14} style={{ color: 'var(--status-warn)' }} />
-                    ) : (
-                      <XCircle size={14} className="text-down" />
-                    )}
-                    {chk.label}
-                  </span>
-                  <StatusBadge label={chk.passed ? 'MET' : 'PENDING'} tone={chk.passed ? 'positive' : 'neutral'} />
-                </div>
-                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 2 }}>{chk.detail}</div>
-              </div>
-            ))}
-
-            <div className="disclaimer-strip">
-              <Info size={14} style={{ flexShrink: 0, marginTop: 2 }} />
-              <span>
-                Readiness metrics are informational only and never guarantee future profitability. Always verify broker &amp; SEBI/exchange requirements before enabling controlled live trading in Phase 16.
-              </span>
-            </div>
-          </div>
-        </Card>
+        <PaperToLiveReadinessPanel
+          journal={auto.journal}
+          executionLog={auto.executionLog}
+          capitalConfig={preferences.autoCapitalConfig}
+          riskGuard={preferences.riskGuardState}
+          latestPortfolioBacktest={latestPortfolioBacktest}
+        />
       ) : null}
     </div>
   );

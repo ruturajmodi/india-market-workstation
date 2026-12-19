@@ -5,6 +5,7 @@ import { StorageBackupPayload, WatchlistRecord } from '../../types/preferences';
 import {
   AutoDailySessionCounter,
   AutoExecutionRecord,
+  PortfolioBacktestResult,
   QueuedAutoSignal,
   TradeLifecycleTransition,
 } from '../../types/autoTrading';
@@ -16,7 +17,7 @@ import { PaperOrder, PaperPosition, TradeJournalEntry } from '../../types/tradin
 import { localStorageService } from './localStorageService';
 
 export const DB_NAME = 'india_market_workstation_db';
-export const DB_SCHEMA_VERSION = 10;
+export const DB_SCHEMA_VERSION = 11;
 
 interface WorkstationDB extends DBSchema {
   watchlists: {
@@ -90,6 +91,10 @@ interface WorkstationDB extends DBSchema {
   autoLifecycleLog: {
     key: string;
     value: TradeLifecycleTransition;
+  };
+  portfolioBacktestRuns: {
+    key: string;
+    value: PortfolioBacktestResult;
   };
   marketCache: {
     key: string;
@@ -169,6 +174,9 @@ function getDb(): Promise<IDBPDatabase<WorkstationDB>> {
         }
         if (!db.objectStoreNames.contains('autoLifecycleLog')) {
           db.createObjectStore('autoLifecycleLog', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('portfolioBacktestRuns')) {
+          db.createObjectStore('portfolioBacktestRuns', { keyPath: 'id' });
         }
         if (!db.objectStoreNames.contains('marketCache')) {
           db.createObjectStore('marketCache', { keyPath: 'cacheKey' });
@@ -401,6 +409,23 @@ export const indexedDbService = {
     await db.clear('autoLifecycleLog');
   },
 
+  // --- Phase 14 Combined Portfolio Backtest Runs ---
+  async getPortfolioBacktestRuns(): Promise<PortfolioBacktestResult[]> {
+    const db = await getDb();
+    const all = await db.getAll('portfolioBacktestRuns');
+    return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+
+  async savePortfolioBacktestRun(run: PortfolioBacktestResult): Promise<void> {
+    const db = await getDb();
+    await db.put('portfolioBacktestRuns', run);
+  },
+
+  async deletePortfolioBacktestRun(id: string): Promise<void> {
+    const db = await getDb();
+    await db.delete('portfolioBacktestRuns', id);
+  },
+
   // --- Phase 8 Alerts & Trigger History ---
   async getAlertRules(): Promise<AlertRule[]> {
     const db = await getDb();
@@ -589,6 +614,7 @@ export const indexedDbService = {
       autoExecutionLog: await db.count('autoExecutionLog'),
       autoDailyStats: await db.count('autoDailyStats'),
       autoLifecycleLog: await db.count('autoLifecycleLog'),
+      portfolioBacktestRuns: await db.count('portfolioBacktestRuns'),
       marketCache: await db.count('marketCache'),
     };
   },
@@ -619,6 +645,7 @@ export const indexedDbService = {
         autoExecutionLog: await db.getAll('autoExecutionLog'),
         autoDailyStats: await db.getAll('autoDailyStats'),
         autoLifecycleLog: await db.getAll('autoLifecycleLog'),
+        portfolioBacktestRuns: await db.getAll('portfolioBacktestRuns'),
       },
     };
   },
@@ -654,6 +681,7 @@ export const indexedDbService = {
         'autoExecutionLog',
         'autoDailyStats',
         'autoLifecycleLog',
+        'portfolioBacktestRuns',
       ],
       'readwrite'
     );
@@ -774,6 +802,14 @@ export const indexedDbService = {
       for (const item of payload.stores.autoExecutionLog) {
         if (item?.id) {
           await tx.objectStore('autoExecutionLog').put(item);
+          restoredRecords += 1;
+        }
+      }
+    }
+    if (Array.isArray(payload.stores.portfolioBacktestRuns)) {
+      for (const item of payload.stores.portfolioBacktestRuns) {
+        if (item?.id) {
+          await tx.objectStore('portfolioBacktestRuns').put(item);
           restoredRecords += 1;
         }
       }
