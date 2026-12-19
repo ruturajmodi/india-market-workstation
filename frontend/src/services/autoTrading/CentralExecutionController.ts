@@ -97,7 +97,7 @@ export class CentralExecutionController {
       now
     );
 
-    const todayStats = computeTodayStats(input.positions, input.journal, input.orders);
+    const todayStats = computeTodayStats(input.positions, input.journal, input.orders, now);
     const capitalSnapshot = capitalAllocationManager.computeSnapshot(
       input.autoCapitalConfig,
       input.positions,
@@ -236,6 +236,19 @@ export class CentralExecutionController {
       }
 
       let rejectedCount = 0;
+      const openPosCountNow = input.positions.filter(
+        (p) => p.status === 'OPEN' || p.status === 'PARTIAL_EXIT'
+      ).length;
+      const validationCapSnapshot =
+        openPosCountNow >= input.autoCapitalConfig.maxSimultaneousPositions
+          ? {
+              ...capitalSnapshot,
+              availableCapitalForNewEntries: Math.max(
+                capitalSnapshot.availableCapitalForNewEntries,
+                Math.max(0, capitalSnapshot.totalCapital - capitalSnapshot.otherRequiredReserves)
+              ),
+            }
+          : capitalSnapshot;
 
       for (const sig of input.candidateSignals) {
         if (queueByDedup.has(sig.dedupKey)) continue;
@@ -243,7 +256,7 @@ export class CentralExecutionController {
         const latestPx = input.latestPrices?.[sig.symbol] ?? sig.entryPrice;
         const val = signalValidator.validate(sig, {
           config: input.autoCapitalConfig,
-          capitalSnapshot,
+          capitalSnapshot: validationCapSnapshot,
           dailyCounter,
           positions: input.positions,
           orders: input.orders,
@@ -575,7 +588,8 @@ export class CentralExecutionController {
         input.orders,
         input.journal,
         syncedLimits,
-        input.riskGuard
+        input.riskGuard,
+        now
       );
 
       if (!finalRiskCheck.allowed) {

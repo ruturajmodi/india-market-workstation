@@ -91,7 +91,7 @@ function makeTestSignal(
     rrT2: 3.0,
     rrT3: 4.0,
     tickSize: 0.05,
-    atr14: 8,
+    atr14: Math.max(8, Number((risk * 0.85).toFixed(2))),
     qualityScore: 84,
     qualityGrade: 'A',
     slBasis: 'ATR + Structure',

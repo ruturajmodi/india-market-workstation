@@ -115,9 +115,10 @@ export function calculateGrossPnl(
 export function computeTodayStats(
   positions: PaperPosition[],
   journal: TradeJournalEntry[],
-  orders: PaperOrder[]
+  orders: PaperOrder[],
+  now: Date = new Date()
 ) {
-  const todayIst = getIstDateKey();
+  const todayIst = getIstDateKey(now);
 
   const todayJournal = journal.filter((j) => getIstDateKey(j.exitTime) === todayIst);
   const realizedTodayNet = Number(todayJournal.reduce((acc, j) => acc + j.netPnl, 0).toFixed(2));
@@ -158,13 +159,14 @@ export function validatePaperOrderRisk(
   orders: PaperOrder[],
   journal: TradeJournalEntry[],
   limits: RiskLimitsConfig,
-  guard: RiskGuardState
+  guard: RiskGuardState,
+  now: Date = new Date()
 ): RiskValidationResult {
   const reasons: string[] = [];
   let shouldAutoLock = false;
   let autoLockReason: string | null = null;
 
-  const stats = computeTodayStats(positions, journal, orders);
+  const stats = computeTodayStats(positions, journal, orders, now);
   const effectiveEntry =
     req.orderType === 'LIMIT' && req.limitPrice
       ? req.limitPrice

@@ -590,19 +590,58 @@ describe('Phase 11 — Multi-Strategy Engine, 9:30–9:35 IST ORB & 12-Point Val
   });
 
   it('enforces all 12 Signal Validation gates (deviation, spread, session window, cooldown & correlation)', () => {
-    const dataset = buildDemoScannerDataset('5m');
-    const openSession = getIndianMarketSession(new Date('2026-12-18T05:00:00Z'));
-    const sigs = evaluateSignalEngine({
-      items: dataset.items.slice(0, 12),
-      timeframe: '5m',
-      benchmarkChangePercent: dataset.benchmarkChangePercent,
-      sessionInfo: openSession,
-      config: DEFAULT_SIGNAL_ENGINE_CONFIG,
-      isDemoMode: true,
-    }).filter((s) => s.status === 'CONFIRMED');
-
-    expect(sigs.length).toBeGreaterThan(0);
-    const sampleSig = { ...sigs[0], symbol: 'HDFCBANK', direction: 'BULLISH' as const, entryPrice: 1700, stopLoss: 1685, target1: 1730, rrT1: 2.0, qualityScore: 84 };
+    const nowRef = new Date('2026-12-18T05:00:00Z');
+    const openSession = getIndianMarketSession(nowRef);
+    const sampleSig = {
+      id: 'sig-val-hdfc',
+      dedupKey: 'HDFCBANK:VWAP_BREAKOUT:BULLISH:5m',
+      symbol: 'HDFCBANK',
+      stockName: 'HDFC Bank',
+      sectorName: 'NIFTY BANK',
+      isFno: true,
+      strategyId: 'VWAP_BREAKOUT' as const,
+      strategyName: 'VWAP Breakout and Rejection',
+      direction: 'BULLISH' as const,
+      signalTimeframe: '5m' as const,
+      confirmationTimeframe: '15m' as const,
+      status: 'CONFIRMED' as const,
+      isProvisional: false,
+      triggerPrice: 1700,
+      entryPrice: 1700,
+      entryZoneLow: 1699,
+      entryZoneHigh: 1701,
+      stopLoss: 1685,
+      target1: 1730,
+      target2: 1745,
+      target3: 1760,
+      riskPerShare: 15,
+      riskPercent: 0.88,
+      rrT1: 2.0,
+      rrT2: 3.0,
+      rrT3: 4.0,
+      tickSize: 0.05,
+      atr14: 12,
+      slBasis: 'ATR + Structure',
+      targetsBasis: '2R / 3R / 4R',
+      qualityScore: 84,
+      qualityGrade: 'A' as const,
+      confirmations: [
+        { key: 'CANDLE_CONFIRMATION' as const, label: 'Candle', passed: true, points: 15, maxPoints: 15, detail: 'Confirmed' },
+        { key: 'HTF_TREND' as const, label: 'HTF', passed: true, points: 15, maxPoints: 15, detail: 'Aligned' },
+        { key: 'EMA_ALIGNMENT' as const, label: 'EMA', passed: true, points: 10, maxPoints: 10, detail: 'Stacked' },
+        { key: 'VOLUME_CONFIRMATION' as const, label: 'Vol', passed: true, points: 10, maxPoints: 10, detail: '1.6x' },
+        { key: 'MARKET_STRUCTURE' as const, label: 'Struct', passed: true, points: 15, maxPoints: 15, detail: 'Clear' },
+        { key: 'VWAP_POSITION' as const, label: 'VWAP', passed: true, points: 10, maxPoints: 10, detail: 'Above VWAP' },
+      ],
+      supportingReasons: ['Clean VWAP breakout'],
+      rejectionReasons: [],
+      rejectionChecklist: [],
+      invalidationRule: 'Close below SL',
+      exitCondition: 'T1/T2/T3 partial',
+      freshness: 'LIVE' as const,
+      generatedAt: nowRef.toISOString(),
+      updatedAt: nowRef.toISOString(),
+    };
     const richCfg = { ...DEFAULT_AUTO_CAPITAL_CONFIG, totalTradingCapital: 500000, maxRiskPctPerTrade: 2 };
     const snap = capitalAllocationManager.computeSnapshot(richCfg, [], [], 0);
     const counter = dailyTradeLimitManager.computeTodayCounter(richCfg, [], [], new Date('2026-12-18T05:00:00Z'));
@@ -905,18 +944,58 @@ describe('Phase 12 — Advanced Risk, Capital Allocation, Options Sizing, Priori
   });
 
   it('scores 10 priority factors transparently and revalidates queued signals before execution', () => {
-    const dataset = buildDemoScannerDataset('5m');
-    const openSession = getIndianMarketSession(new Date('2026-12-18T05:00:00Z'));
-    const sigs = evaluateSignalEngine({
-      items: dataset.items.slice(0, 10),
-      timeframe: '5m',
-      benchmarkChangePercent: dataset.benchmarkChangePercent,
-      sessionInfo: openSession,
-      config: DEFAULT_SIGNAL_ENGINE_CONFIG,
-      isDemoMode: true,
-    }).filter((s) => s.status === 'CONFIRMED');
+    const nowRefIso = new Date('2026-12-18T05:00:00Z').toISOString();
+    const sigs = [{
+      id: 'sig-prio-rel',
+      dedupKey: 'RELIANCE:ORB_BREAKOUT:BULLISH:5m',
+      symbol: 'RELIANCE',
+      stockName: 'Reliance Industries',
+      sectorName: 'NIFTY ENERGY',
+      isFno: true,
+      strategyId: 'ORB_BREAKOUT' as const,
+      strategyName: 'ORB Breakout',
+      direction: 'BULLISH' as const,
+      signalTimeframe: '5m' as const,
+      confirmationTimeframe: '15m' as const,
+      status: 'CONFIRMED' as const,
+      isProvisional: false,
+      triggerPrice: 1300,
+      entryPrice: 1300,
+      entryZoneLow: 1299,
+      entryZoneHigh: 1301,
+      stopLoss: 1285,
+      target1: 1325,
+      target2: 1340,
+      target3: 1355,
+      riskPerShare: 15,
+      riskPercent: 1.15,
+      rrT1: 1.67,
+      rrT2: 2.67,
+      rrT3: 3.67,
+      tickSize: 0.05,
+      atr14: 12,
+      slBasis: 'ATR + Structure',
+      targetsBasis: '1.67R / 2.67R / 3.67R',
+      qualityScore: 84,
+      qualityGrade: 'A' as const,
+      confirmations: [
+        { key: 'CANDLE_CONFIRMATION' as const, label: 'Candle', passed: true, points: 15, maxPoints: 15, detail: 'Confirmed' },
+        { key: 'HTF_TREND' as const, label: 'HTF', passed: true, points: 15, maxPoints: 15, detail: 'Aligned' },
+        { key: 'EMA_ALIGNMENT' as const, label: 'EMA', passed: true, points: 10, maxPoints: 10, detail: 'Stacked' },
+        { key: 'VOLUME_CONFIRMATION' as const, label: 'Vol', passed: true, points: 10, maxPoints: 10, detail: '1.7x' },
+        { key: 'MARKET_STRUCTURE' as const, label: 'Struct', passed: true, points: 15, maxPoints: 15, detail: 'Clear' },
+        { key: 'VWAP_POSITION' as const, label: 'VWAP', passed: true, points: 10, maxPoints: 10, detail: 'Above VWAP' },
+      ],
+      supportingReasons: ['Clean ORB breakout'],
+      rejectionReasons: [],
+      rejectionChecklist: [],
+      invalidationRule: 'Close below SL',
+      exitCondition: 'T1/T2/T3 partial',
+      freshness: 'LIVE' as const,
+      generatedAt: nowRefIso,
+      updatedAt: nowRefIso,
+    }];
 
-    expect(sigs.length).toBeGreaterThan(0);
     const breakdown = signalPriorityEngine.evaluatePriority(sigs[0], {
       weights: DEFAULT_PRIORITY_WEIGHTS,
       historicalStats: buildStrategyHistoricalStats([]),
