@@ -6,33 +6,28 @@ import {
   Info,
   Lock,
   RefreshCw,
-  Trash2,
   X,
   XCircle,
 } from 'lucide-react';
 import { AUTO_TRADING_SUBMENU } from '../config/autoTradingConfig';
-import { formatIstTimestamp } from '../config/marketHours';
 import { useAutoTrading } from '../hooks/useAutoTrading';
-import {
-  AutoExecutionRecord,
-  AutoTradingSubTab,
-} from '../types/autoTrading';
+import { AutoTradingSubTab } from '../types/autoTrading';
 import { ApiHealthSnapshot, MarketSessionInfo } from '../types/market';
 import { NavRouteId } from '../types/navigation';
 import { UserPreferences } from '../types/preferences';
-import { PaperPosition } from '../types/trading';
 import {
   computeTradingAnalytics,
   journalToAnalyticsRecords,
 } from '../utils/analyticsEngine';
 import { PerformanceBreakdowns } from '../components/analytics/PerformanceBreakdowns';
+import { ActivePaperTradesPanel } from '../components/autoTrading/ActivePaperTradesPanel';
 import { AutoTradingDashboard } from '../components/autoTrading/AutoTradingDashboard';
+import { ExecutionHistoryPanel } from '../components/autoTrading/ExecutionHistoryPanel';
 import { CapitalAllocationPanel } from '../components/autoTrading/CapitalAllocationPanel';
 import { PriorityQueuePanel } from '../components/autoTrading/PriorityQueuePanel';
 import { EntryExitValidationPanel } from '../components/autoTrading/EntryExitValidationPanel';
 import { StrategyConfigPanel } from '../components/autoTrading/StrategyConfigPanel';
 import { Card } from '../components/common/Card';
-import { DataTable, DataTableColumn } from '../components/common/DataTable';
 import { EmptyState } from '../components/common/EmptyState';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { RiskManagementPanel } from '../components/positions/RiskManagementPanel';
@@ -71,117 +66,6 @@ export const AutoTradingPage: React.FC<AutoTradingPageProps> = ({
       ),
     [auto.journal, preferences.autoCapitalConfig.totalTradingCapital]
   );
-
-  const execLogCols: DataTableColumn<AutoExecutionRecord>[] = [
-    {
-      key: 'time',
-      header: 'Time (IST)',
-      render: (r) => <span className="mono" style={{ fontSize: 11 }}>{formatIstTimestamp(r.timestamp)}</span>,
-    },
-    {
-      key: 'symbol',
-      header: 'Symbol & Strategy',
-      render: (r) => (
-        <div>
-          <strong>{r.symbol}</strong> · <span style={{ fontSize: 12 }}>{r.strategyName}</span>
-          <div className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-            {r.mode} · Priority {r.priorityScore} · Qty {r.quantity} @ ₹{r.entryPrice.toFixed(2)}
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: 'action',
-      header: 'Controller Action',
-      render: (r) => (
-        <StatusBadge
-          label={r.action.replace(/_/g, ' ')}
-          tone={
-            r.action === 'EXECUTED_PAPER'
-              ? 'positive'
-              : r.action === 'QUEUED_WAIT_POLICY'
-              ? 'warning'
-              : 'negative'
-          }
-        />
-      ),
-    },
-    {
-      key: 'reason',
-      header: 'Decision Audit Reason',
-      render: (r) => <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{r.reason}</span>,
-    },
-  ];
-
-  const activePosCols: DataTableColumn<PaperPosition>[] = [
-    {
-      key: 'symbol',
-      header: 'Instrument',
-      render: (p) => (
-        <div>
-          <strong>{p.symbol}</strong>
-          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-            {p.strategyName} · {p.timeframe} · {p.source}
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: 'dir',
-      header: 'Side / Qty',
-      render: (p) => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-          <StatusBadge label={p.direction} tone={p.direction === 'LONG' ? 'positive' : 'negative'} />
-          <span className="mono">{p.openQuantity}</span>
-        </div>
-      ),
-    },
-    {
-      key: 'entry',
-      header: 'Entry / LTP',
-      align: 'right',
-      render: (p) => (
-        <span className="mono">
-          ₹{p.averageEntry.toFixed(2)} / <strong>₹{p.lastPrice.toFixed(2)}</strong>
-        </span>
-      ),
-    },
-    {
-      key: 'sltp',
-      header: 'SL / T1 / T2 / T3',
-      align: 'right',
-      render: (p) => (
-        <span className="mono" style={{ fontSize: 11.5 }}>
-          <span className="text-down">{p.stopLoss.toFixed(1)}</span> / {p.target1.toFixed(1)} /{' '}
-          {p.target2.toFixed(1)} / {p.target3.toFixed(1)}
-        </span>
-      ),
-    },
-    {
-      key: 'pnl',
-      header: 'MTM P&L',
-      align: 'right',
-      render: (p) => (
-        <span className={`mono ${p.unrealizedPnl >= 0 ? 'text-up' : 'text-down'}`} style={{ fontWeight: 700 }}>
-          {p.unrealizedPnl >= 0 ? '+' : ''}₹{p.unrealizedPnl.toFixed(2)}
-        </span>
-      ),
-    },
-    {
-      key: 'close',
-      header: 'Action',
-      align: 'right',
-      render: (p) => (
-        <button
-          type="button"
-          className="btn btn-sm btn-danger"
-          onClick={() => void auto.closeOpenPositionManually(p.id)}
-        >
-          Square Off
-        </button>
-      ),
-    },
-  ];
 
   // Informational Paper-to-Live Readiness checks
   const readinessChecks = useMemo(() => {
@@ -230,7 +114,7 @@ export const AutoTradingPage: React.FC<AutoTradingPageProps> = ({
             label={preferences.demoModeEnabled ? 'DEMO DATA FEED' : `PROVIDER: ${preferences.activeProvider.toUpperCase()}`}
             tone={preferences.demoModeEnabled ? 'warning' : 'neutral'}
           />
-          <StatusBadge label="PHASE 12 CAPITAL & PRIORITY ENGINE" tone="info" />
+          <StatusBadge label="PHASE 13 AUTOMATED PAPER ENGINE" tone="info" />
           <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
             Mode: {auto.safetyCheck.effectiveMode} · TF: {preferences.defaultTimeframe}
           </span>
@@ -369,20 +253,21 @@ export const AutoTradingPage: React.FC<AutoTradingPageProps> = ({
         />
       ) : null}
 
-      {/* 6. ACTIVE AUTOMATED TRADES */}
+      {/* 6. PHASE 13 ACTIVE AUTOMATED PAPER TRADES & SIMULATION DASHBOARD */}
       {activeSubTab === 'active_trades' ? (
-        <Card
-          title={`Active Automated & Paper Positions (${auto.openPositions.length})`}
-          subtitle="Managed according to original entry strategy SL/Targets. Stronger queued signals never interrupt an open trade."
-        >
-          <DataTable
-            columns={activePosCols}
-            rows={auto.openPositions}
-            rowKey={(p) => p.id}
-            emptyTitle="No Active Open Positions"
-            emptyDescription='Run a Central Evaluation Cycle from the Auto Trading Dashboard (with DEMO Data or connected live feed) to open an automated paper trade.'
-          />
-        </Card>
+        <ActivePaperTradesPanel
+          openPositions={auto.openPositions}
+          pendingOrders={auto.pendingOrders}
+          queue={auto.queue}
+          dailyCounter={auto.dailyCounter}
+          capitalSnapshot={auto.capitalSnapshot}
+          simConfig={preferences.paperSimConfig}
+          autoTradingEnabled={preferences.autoTradingEnabled}
+          onChangeSimConfig={(next) => onUpdatePreferences({ paperSimConfig: next })}
+          onClosePosition={(id) => void auto.closeOpenPositionManually(id)}
+          onCancelOrder={(id) => void auto.cancelAutomatedOrder(id)}
+          onSimulateScenario={(id, sc) => void auto.simulatePaperScenario(id, sc)}
+        />
       ) : null}
 
       {/* 7. PHASE 12 TRADE PRIORITY QUEUE & ATOMIC EXECUTION LOCK */}
@@ -406,28 +291,16 @@ export const AutoTradingPage: React.FC<AutoTradingPageProps> = ({
         />
       ) : null}
 
-      {/* 8. EXECUTION HISTORY */}
+      {/* 8. PHASE 13 EXECUTION HISTORY, 14-STATE LIFECYCLE & ORDER BOOK */}
       {activeSubTab === 'execution_history' ? (
-        <Card
-          title={`Central Execution Controller Audit History (${auto.executionLog.length})`}
-          subtitle="Persistent IndexedDB log of every automated entry, WAIT-policy hold, rejection, and queue expiry."
-          headerRight={
-            auto.executionLog.length > 0 ? (
-              <button type="button" className="btn btn-sm" onClick={() => void auto.clearExecutionHistory()}>
-                <Trash2 size={13} />
-                Clear History
-              </button>
-            ) : null
-          }
-        >
-          <DataTable
-            columns={execLogCols}
-            rows={auto.executionLog.slice(0, 60)}
-            rowKey={(r) => r.id}
-            emptyTitle="No Automated Executions Logged Yet"
-            emptyDescription='Click "Run Central Cycle" on the Auto Trading Dashboard to log real controller decisions.'
-          />
-        </Card>
+        <ExecutionHistoryPanel
+          executionLog={auto.executionLog}
+          lifecycleLog={auto.lifecycleLog}
+          orders={auto.orders}
+          onCancelOrder={(id) => void auto.cancelAutomatedOrder(id)}
+          onClearExecutionHistory={() => void auto.clearExecutionHistory()}
+          onClearLifecycleHistory={() => void auto.clearLifecycleHistory()}
+        />
       ) : null}
 
       {/* 9. STRATEGY PERFORMANCE (Reuses Phase 7 Analytics Engine) */}

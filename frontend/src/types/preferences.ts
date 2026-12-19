@@ -14,7 +14,9 @@ import {
   AutoStrategyConfig,
   AutoDailySessionCounter,
   AutoExecutionRecord,
+  PaperSimulationConfig,
   QueuedAutoSignal,
+  TradeLifecycleTransition,
 } from './autoTrading';
 import { BacktestRunResult } from './backtesting';
 import { AlertRule, AlertTriggerLog, NotificationPreferences } from './newsAlerts';
@@ -53,6 +55,7 @@ export interface UserPreferences {
   autoTradingEnabled: boolean;
   autoCapitalConfig: AutoCapitalConfig;
   autoStrategies: AutoStrategyConfig[];
+  paperSimConfig: PaperSimulationConfig;
   notificationPrefs: NotificationPreferences;
   demoModeEnabled: boolean;
   tradingMode: TradingMode;
@@ -89,5 +92,6 @@ export interface StorageBackupPayload {
     autoTradingQueue?: QueuedAutoSignal[];
     autoExecutionLog?: AutoExecutionRecord[];
     autoDailyStats?: AutoDailySessionCounter[];
+    autoLifecycleLog?: TradeLifecycleTransition[];
   };
 }

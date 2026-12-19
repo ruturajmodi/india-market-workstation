@@ -521,6 +521,8 @@ export function executePositionExit(
     else if (exitReason === 'TARGET_1' || exitReason === 'TARGET_2' || exitReason === 'TARGET_3')
       nextStatus = 'CLOSED_TARGET';
     else if (exitReason === 'KILL_SWITCH') nextStatus = 'CLOSED_KILL_SWITCH';
+    else if (exitReason === 'STRATEGY_INVALIDATION') nextStatus = 'CLOSED_INVALIDATION';
+    else if (exitReason === 'SESSION_END_EXIT') nextStatus = 'CLOSED_SESSION_END';
     else nextStatus = 'CLOSED_MANUAL';
   } else {
     nextStatus = 'PARTIAL_EXIT';

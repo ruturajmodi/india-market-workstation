@@ -6,6 +6,7 @@ import {
   AutoDailySessionCounter,
   AutoExecutionRecord,
   QueuedAutoSignal,
+  TradeLifecycleTransition,
 } from '../../types/autoTrading';
 import { BacktestRunResult } from '../../types/backtesting';
 import { AlertRule, AlertTriggerLog } from '../../types/newsAlerts';
@@ -15,7 +16,7 @@ import { PaperOrder, PaperPosition, TradeJournalEntry } from '../../types/tradin
 import { localStorageService } from './localStorageService';
 
 export const DB_NAME = 'india_market_workstation_db';
-export const DB_SCHEMA_VERSION = 9;
+export const DB_SCHEMA_VERSION = 10;
 
 interface WorkstationDB extends DBSchema {
   watchlists: {
@@ -85,6 +86,10 @@ interface WorkstationDB extends DBSchema {
   autoDailyStats: {
     key: string;
     value: AutoDailySessionCounter;
+  };
+  autoLifecycleLog: {
+    key: string;
+    value: TradeLifecycleTransition;
   };
   marketCache: {
     key: string;
@@ -161,6 +166,9 @@ function getDb(): Promise<IDBPDatabase<WorkstationDB>> {
         }
         if (!db.objectStoreNames.contains('autoDailyStats')) {
           db.createObjectStore('autoDailyStats', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('autoLifecycleLog')) {
+          db.createObjectStore('autoLifecycleLog', { keyPath: 'id' });
         }
         if (!db.objectStoreNames.contains('marketCache')) {
           db.createObjectStore('marketCache', { keyPath: 'cacheKey' });
@@ -372,6 +380,27 @@ export const indexedDbService = {
     await db.put('autoDailyStats', stat);
   },
 
+  async getAutoLifecycleLog(): Promise<TradeLifecycleTransition[]> {
+    const db = await getDb();
+    const all = await db.getAll('autoLifecycleLog');
+    return all.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  },
+
+  async appendAutoLifecycleTransitions(items: TradeLifecycleTransition[]): Promise<void> {
+    if (items.length === 0) return;
+    const db = await getDb();
+    const tx = db.transaction('autoLifecycleLog', 'readwrite');
+    for (const item of items) {
+      await tx.store.put(item);
+    }
+    await tx.done;
+  },
+
+  async clearAutoLifecycleLog(): Promise<void> {
+    const db = await getDb();
+    await db.clear('autoLifecycleLog');
+  },
+
   // --- Phase 8 Alerts & Trigger History ---
   async getAlertRules(): Promise<AlertRule[]> {
     const db = await getDb();
@@ -559,6 +588,7 @@ export const indexedDbService = {
       autoTradingQueue: await db.count('autoTradingQueue'),
       autoExecutionLog: await db.count('autoExecutionLog'),
       autoDailyStats: await db.count('autoDailyStats'),
+      autoLifecycleLog: await db.count('autoLifecycleLog'),
       marketCache: await db.count('marketCache'),
     };
   },
@@ -588,6 +618,7 @@ export const indexedDbService = {
         autoTradingQueue: await db.getAll('autoTradingQueue'),
         autoExecutionLog: await db.getAll('autoExecutionLog'),
         autoDailyStats: await db.getAll('autoDailyStats'),
+        autoLifecycleLog: await db.getAll('autoLifecycleLog'),
       },
     };
   },
@@ -622,6 +653,7 @@ export const indexedDbService = {
         'autoTradingQueue',
         'autoExecutionLog',
         'autoDailyStats',
+        'autoLifecycleLog',
       ],
       'readwrite'
     );
@@ -742,6 +774,14 @@ export const indexedDbService = {
       for (const item of payload.stores.autoExecutionLog) {
         if (item?.id) {
           await tx.objectStore('autoExecutionLog').put(item);
+          restoredRecords += 1;
+        }
+      }
+    }
+    if (Array.isArray(payload.stores.autoLifecycleLog)) {
+      for (const item of payload.stores.autoLifecycleLog) {
+        if (item?.id) {
+          await tx.objectStore('autoLifecycleLog').put(item);
           restoredRecords += 1;
         }
       }

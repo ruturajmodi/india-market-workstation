@@ -3,7 +3,9 @@ import {
   AutoDailySessionCounter,
   AutoExecutionRecord,
   CentralCycleSummary,
+  PaperSimulationConfig,
   QueuedAutoSignal,
+  TradeLifecycleTransition,
 } from '../../types/autoTrading';
 import { MarketSessionInfo } from '../../types/market';
 import { TradingMode } from '../../types/preferences';
@@ -19,9 +21,9 @@ import {
 } from '../../types/trading';
 import {
   computeTodayStats,
-  placeSimulatedPaperOrder,
   validatePaperOrderRisk,
 } from '../../utils/paperTradingEngine';
+import { automatedPaperExecutionEngine } from './AutomatedPaperExecutionEngine';
 import { capitalAllocationManager } from './CapitalAllocationManager';
 import { dailyTradeLimitManager } from './DailyTradeLimitManager';
 import { executionLockManager } from './ExecutionLockManager';
@@ -39,6 +41,7 @@ export interface CentralCycleInput {
   orders: PaperOrder[];
   journal: TradeJournalEntry[];
   autoCapitalConfig: AutoCapitalConfig;
+  paperSimConfig?: PaperSimulationConfig;
   riskLimits: RiskLimitsConfig;
   riskGuard: RiskGuardState;
   sessionInfo: MarketSessionInfo;
@@ -56,6 +59,7 @@ export interface CentralCycleOutput {
   newOrders: PaperOrder[];
   newPositions: PaperPosition[];
   dailyCounter: AutoDailySessionCounter;
+  lifecycleTransitions: TradeLifecycleTransition[];
 }
 
 /**
@@ -78,6 +82,7 @@ export class CentralExecutionController {
     const nowIso = now.toISOString();
     const nowMs = now.getTime();
     const records: AutoExecutionRecord[] = [];
+    const lifecycleTransitions: TradeLifecycleTransition[] = [];
 
     const safety = liveExecutionSafetyController.evaluateExecutionMode(
       input.tradingMode,
@@ -155,6 +160,7 @@ export class CentralExecutionController {
         newOrders: [],
         newPositions: [],
         dailyCounter,
+        lifecycleTransitions,
       };
     }
 
@@ -316,6 +322,28 @@ export class CentralExecutionController {
           freshness: sig.freshness,
         };
 
+        lifecycleTransitions.push(
+          {
+            id: `lct-det-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            entityId: sig.id,
+            symbol: sig.symbol,
+            strategyName: sig.strategyName,
+            fromState: 'SIGNAL_DETECTED',
+            toState: 'SIGNAL_VALIDATED',
+            timestamp: nowIso,
+            detail: `Passed 12-point validation (Priority ${breakdown.totalScore}/100).`,
+          },
+          {
+            id: `lct-que-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            entityId: queuedItem.id,
+            symbol: sig.symbol,
+            strategyName: sig.strategyName,
+            fromState: 'SIGNAL_VALIDATED',
+            toState: 'QUEUED',
+            timestamp: nowIso,
+            detail: `Queued at priority ${breakdown.totalScore}/100 (expires ${expiryIso.slice(11, 16)} UTC).`,
+          }
+        );
         queueByDedup.set(sig.dedupKey, queuedItem);
       }
 
@@ -337,6 +365,16 @@ export class CentralExecutionController {
 
         if (waitingQueue.length > 0) {
           const top = waitingQueue[0];
+          lifecycleTransitions.push({
+            id: `lct-wait-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            entityId: top.id,
+            symbol: top.symbol,
+            strategyName: top.strategyName,
+            fromState: 'QUEUED',
+            toState: 'WAITING_POSITION_CLOSE',
+            timestamp: nowIso,
+            detail: `WAIT policy: waiting for open position to close (Priority ${top.priorityScore}/100).`,
+          });
           records.push({
             id: `aex-wait-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             timestamp: nowIso,
@@ -573,7 +611,81 @@ export class CentralExecutionController {
         };
       }
 
-      const { order, position } = placeSimulatedPaperOrder(orderReq, input.riskLimits.slippageBps);
+      lifecycleTransitions.push({
+        id: `lct-rdy-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        entityId: chosen.id,
+        symbol: chosen.symbol,
+        strategyName: chosen.strategyName,
+        fromState: chosen.lifecycleState,
+        toState: 'READY_FOR_EXECUTION',
+        timestamp: nowIso,
+        detail: `Top ranked signal (Priority ${chosen.priorityScore}/100) revalidated for Paper Execution.`,
+      });
+
+      const simResult = automatedPaperExecutionEngine.simulateOrderExecution({
+        request: orderReq,
+        signalPrice: chosen.entryPrice,
+        availableCapitalRs: capitalSnapshot.availableCapitalForNewEntries,
+        simConfig: input.paperSimConfig,
+        now,
+      });
+
+      lifecycleTransitions.push(...simResult.report.transitions);
+      const { order, position } = simResult;
+
+      if (order.status === 'REJECTED') {
+        const isFunds = Boolean(order.rejectionReason?.toLowerCase().includes('insufficient funds'));
+        if (isFunds) {
+          lifecycleTransitions.push({
+            id: `lct-wcap-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            entityId: chosen.id,
+            symbol: chosen.symbol,
+            strategyName: chosen.strategyName,
+            fromState: 'READY_FOR_EXECUTION',
+            toState: 'WAITING_CAPITAL',
+            timestamp: nowIso,
+            detail: order.rejectionReason || 'Waiting for sufficient capital.',
+          });
+        }
+
+        records.push({
+          id: `aex-prej-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          timestamp: nowIso,
+          sessionDateIst: dailyCounter.sessionDateIst,
+          mode: safety.effectiveMode,
+          symbol: chosen.symbol,
+          strategyId: chosen.strategyId,
+          strategyName: chosen.strategyName,
+          direction: chosen.direction,
+          action: isFunds ? 'REJECTED_CAPITAL' : 'REJECTED_VALIDATION',
+          lifecycleState: isFunds ? 'WAITING_CAPITAL' : 'REJECTED',
+          priorityScore: chosen.priorityScore,
+          entryPrice: chosenLivePx,
+          stopLoss: chosen.stopLoss,
+          quantity: chosenQty,
+          reason: order.rejectionReason || 'Simulated paper order rejected.',
+        });
+
+        return {
+          summary: {
+            ranAt: nowIso,
+            mode: safety.effectiveMode,
+            evaluatedSignals: input.candidateSignals.length,
+            executedOrders: 0,
+            queuedSignalsCount: remainingQueue.length,
+            rejectedSignalsCount: rejectedCount + 1,
+            expiredRemovedCount: expiredItems.length + revalExpired,
+            message: `Paper order rejected for ${chosen.symbol}: ${order.rejectionReason}`,
+            records,
+          },
+          nextQueue: remainingQueue,
+          newOrders: [order],
+          newPositions: [],
+          dailyCounter,
+          lifecycleTransitions,
+        };
+      }
+
       const updatedOrders = [order, ...input.orders];
       const nextCounter = dailyTradeLimitManager.computeTodayCounter(
         input.autoCapitalConfig,
@@ -592,12 +704,18 @@ export class CentralExecutionController {
         strategyName: chosen.strategyName,
         direction: chosen.direction,
         action: 'EXECUTED_PAPER',
-        lifecycleState: 'POSITION_ACTIVE',
+        lifecycleState: order.status === 'PARTIALLY_FILLED' ? 'PARTIALLY_FILLED' : 'POSITION_ACTIVE',
         priorityScore: chosen.priorityScore,
         entryPrice: order.filledPrice ?? chosenLivePx,
         stopLoss: order.stopLoss,
-        quantity: order.quantity,
-        reason: `Highest-priority revalidated setup (Score ${chosen.priorityScore}/100) executed in Paper Mode. ${remainingQueue.length} setup(s) held in Priority Queue under WAIT policy.`,
+        quantity: order.filledQuantity ?? order.quantity,
+        reason: `${order.status === 'PARTIALLY_FILLED' ? 'Partially filled' : 'Filled'} ${
+          order.filledQuantity ?? order.quantity
+        }/${order.quantity} @ ₹${order.filledPrice?.toFixed(2)} (Spread ₹${(
+          order.spreadApplied ?? 0
+        ).toFixed(2)}, Slip ₹${order.slippageApplied.toFixed(2)}, Latency ${
+          order.latencyMs ?? 0
+        }ms). ${remainingQueue.length} setup(s) queued under WAIT policy.`,
       });
 
       return {
@@ -609,13 +727,18 @@ export class CentralExecutionController {
           queuedSignalsCount: remainingQueue.length,
           rejectedSignalsCount: rejectedCount,
           expiredRemovedCount: expiredItems.length + revalExpired,
-          message: `Executed 1 Paper trade: ${order.side} ${order.quantity} ${order.symbol} @ ₹${order.filledPrice?.toFixed(2)} (Priority ${chosen.priorityScore}/100).`,
+          message: `Executed Paper ${order.status === 'PARTIALLY_FILLED' ? 'Partial Fill' : 'Trade'}: ${
+            order.side
+          } ${order.filledQuantity ?? order.quantity}/${order.quantity} ${
+            order.symbol
+          } @ ₹${order.filledPrice?.toFixed(2)} (Priority ${chosen.priorityScore}/100).`,
           records,
         },
         nextQueue: remainingQueue,
         newOrders: [order],
         newPositions: position ? [position] : [],
         dailyCounter: nextCounter,
+        lifecycleTransitions,
       };
     } finally {
       executionLockManager.release(lockAttempt.token);

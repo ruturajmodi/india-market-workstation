@@ -4,6 +4,7 @@ import {
   AutoStrategyConfig,
   AutoStrategyId,
   AutoTradingSubMenuItem,
+  PaperSimulationConfig,
   PriorityWeightConfig,
 } from '../types/autoTrading';
 
@@ -15,6 +16,24 @@ import {
  * Transparent, configurable 10-factor Signal Priority weights (sum = 100).
  * Designed to avoid double-counting correlated indicators.
  */
+export const DEFAULT_PAPER_SIMULATION_CONFIG: PaperSimulationConfig = {
+  bidAskSpreadBps: 4,
+  slippageBps: 5,
+  simulatedLatencyMs: 180,
+  enablePartialFills: true,
+  partialFillLiquidityThresholdQty: 250,
+  partialFillRatioPct: 60,
+  enableGapSimulation: true,
+  enableStrategyInvalidationExit: true,
+  enableSessionEndExit: true,
+  sessionEndExitIst: '15:15',
+  autoPollIntervalSeconds: 30,
+  tp1BookPct: 40,
+  tp2BookPct: 30,
+  tp3BookPct: 30,
+  trailSlAfterT1: true,
+};
+
 export const DEFAULT_PRIORITY_WEIGHTS: PriorityWeightConfig = {
   confirmationStrength: 14,
   trendAlignment: 12,
@@ -604,8 +623,8 @@ export const CENTRAL_ARCHITECTURE_MODULES: ArchitectureModuleHealth[] = [
     id: 'paper-engine',
     name: 'Paper Execution Engine',
     status: 'REUSED',
-    ownerFile: 'utils/paperTradingEngine.ts',
-    role: 'Simulated paper order fills with adverse slippage & NSE statutory charges.',
+    ownerFile: 'services/autoTrading/AutomatedPaperExecutionEngine.ts + utils/paperTradingEngine.ts',
+    role: 'Realistic paper execution (spread, slippage, latency, partial fills, gaps, invalidation & session-end exits).',
   },
   {
     id: 'position-manager',

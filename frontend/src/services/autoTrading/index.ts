@@ -25,3 +25,4 @@ export {
   centralExecutionController,
   CentralExecutionController,
 } from './CentralExecutionController';
+export { automatedPaperExecutionEngine, AutomatedPaperExecutionEngine } from './AutomatedPaperExecutionEngine';

@@ -36,8 +36,9 @@ import {
   reconcilePaperBookWithPrices,
   validatePaperOrderRisk,
 } from '../utils/paperTradingEngine';
-import { DEFAULT_AUTO_CAPITAL_CONFIG, DEFAULT_AUTO_STRATEGIES, DEFAULT_PRIORITY_WEIGHTS } from '../config/autoTradingConfig';
+import { DEFAULT_AUTO_CAPITAL_CONFIG, DEFAULT_AUTO_STRATEGIES, DEFAULT_PAPER_SIMULATION_CONFIG, DEFAULT_PRIORITY_WEIGHTS } from '../config/autoTradingConfig';
 import {
+  automatedPaperExecutionEngine,
   buildStrategyHistoricalStats,
   capitalAllocationManager,
   centralExecutionController,
@@ -1021,5 +1022,174 @@ describe('Phase 12 — Advanced Risk, Capital Allocation, Options Sizing, Priori
     const cleared = executionLockManager.acquire(baseLockReq);
     expect(cleared.acquired).toBe(true);
     executionLockManager.release(cleared.token);
+  });
+});
+describe('Phase 13 — Automated Paper Trading Engine, Realistic Simulation & 14-State Lifecycle', () => {
+  const mkReq = (overrides: Partial<PaperOrderRequest> = {}): PaperOrderRequest => ({
+    symbol: 'RELIANCE',
+    side: 'BUY',
+    orderType: 'MARKET',
+    product: 'INTRADAY',
+    quantity: 50,
+    marketPrice: 1300,
+    stopLoss: 1280,
+    target1: 1330,
+    target2: 1350,
+    target3: 1370,
+    trailingSlEnabled: true,
+    strategyName: 'VWAP Breakout',
+    timeframe: '5m',
+    source: 'AUTO_PAPER',
+    freshness: 'DEMO',
+    ...overrides,
+  });
+
+  it('simulates realistic Bid/Ask spread, slippage, latency & charges (never fills at bare signal mid-price)', () => {
+    const res = automatedPaperExecutionEngine.simulateOrderExecution({
+      request: mkReq({ quantity: 50, marketPrice: 1300 }),
+      signalPrice: 1300,
+      availableCapitalRs: 100000,
+      simConfig: { ...DEFAULT_PAPER_SIMULATION_CONFIG, bidAskSpreadBps: 6, slippageBps: 5, simulatedLatencyMs: 220 },
+    });
+
+    expect(res.order.status).toBe('FILLED');
+    expect(res.position).not.toBeNull();
+    // BUY must execute strictly ABOVE signal mid-price due to Ask spread + adverse slippage
+    expect(res.order.filledPrice!).toBeGreaterThan(1300);
+    expect(res.report.spreadCostPerUnit).toBeGreaterThan(0);
+    expect(res.report.slippagePerUnit).toBeGreaterThan(0);
+    expect(res.report.latencyMs).toBe(220);
+    expect(res.report.estimatedCharges).toBeGreaterThan(0);
+    expect(res.report.transitions.map((t) => t.toState)).toEqual([
+      'ORDER_SUBMITTED',
+      'FILLED',
+      'POSITION_ACTIVE',
+    ]);
+  });
+
+  it('simulates partial fills, insufficient funds rejections, order cancellation & price-gap SL fills', () => {
+    // 1. Partial fill when quantity > threshold
+    const part = automatedPaperExecutionEngine.simulateOrderExecution({
+      request: mkReq({ quantity: 400, marketPrice: 100, stopLoss: 96, target1: 108, target2: 112, target3: 116 }),
+      signalPrice: 100,
+      availableCapitalRs: 100000,
+      simConfig: {
+        ...DEFAULT_PAPER_SIMULATION_CONFIG,
+        enablePartialFills: true,
+        partialFillLiquidityThresholdQty: 200,
+        partialFillRatioPct: 60,
+      },
+    });
+    expect(part.order.status).toBe('PARTIALLY_FILLED');
+    expect(part.order.filledQuantity).toBe(240);
+    expect(part.order.remainingQuantity).toBe(160);
+    expect(part.position?.openQuantity).toBe(240);
+    expect(part.report.transitions.some((t) => t.toState === 'PARTIALLY_FILLED')).toBe(true);
+
+    // Complete partial fill on subsequent tick
+    const completed = automatedPaperExecutionEngine.manageAutomatedPositions({
+      positions: [part.position!],
+      orders: [part.order],
+      latestPrices: { RELIANCE: 100.5 },
+      simConfig: DEFAULT_PAPER_SIMULATION_CONFIG,
+      isDemoMode: true,
+    });
+    expect(completed.nextOrders[0].status).toBe('FILLED');
+    expect(completed.nextPositions[0].openQuantity).toBe(400);
+
+    // 2. Insufficient funds rejection
+    const lowFunds = automatedPaperExecutionEngine.simulateOrderExecution({
+      request: mkReq({ quantity: 50, marketPrice: 1300 }),
+      signalPrice: 1300,
+      availableCapitalRs: 10000, // Need ~65,000
+      simConfig: DEFAULT_PAPER_SIMULATION_CONFIG,
+    });
+    expect(lowFunds.order.status).toBe('REJECTED');
+    expect(lowFunds.position).toBeNull();
+    expect(lowFunds.order.rejectionReason).toContain('Insufficient funds');
+
+    // 3. Price gap past Stop-Loss fills realistically at gapped price (not optimistic SL)
+    const normal = automatedPaperExecutionEngine.simulateOrderExecution({
+      request: mkReq({ quantity: 20, marketPrice: 1300, stopLoss: 1280 }),
+      signalPrice: 1300,
+      availableCapitalRs: 100000,
+      simConfig: { ...DEFAULT_PAPER_SIMULATION_CONFIG, enableGapSimulation: true, slippageBps: 5 },
+    });
+    const gapExit = automatedPaperExecutionEngine.manageAutomatedPositions({
+      positions: [normal.position!],
+      orders: [normal.order],
+      latestPrices: { RELIANCE: 1265 }, // Gapped ₹15 below SL ₹1280!
+      simConfig: { ...DEFAULT_PAPER_SIMULATION_CONFIG, enableGapSimulation: true, slippageBps: 5 },
+      isDemoMode: true,
+    });
+    expect(gapExit.anyPositionFullyClosed).toBe(true);
+    expect(gapExit.newJournalEntries[0].exitReason).toBe('STOP_LOSS');
+    expect(gapExit.newJournalEntries[0].exitPrice).toBeLessThan(1270); // Filled near gapped 1265, NOT 1280!
+    expect(gapExit.transitions.some((t) => t.toState === 'EXIT_PENDING')).toBe(true);
+    expect(gapExit.transitions.some((t) => t.toState === 'CLOSED')).toBe(true);
+
+    // 4. Order cancellation releases capacity & does not count as filled entry
+    const pendingLimit = automatedPaperExecutionEngine.simulateOrderExecution({
+      request: mkReq({ orderType: 'LIMIT', limitPrice: 1290, marketPrice: 1300, quantity: 10 }),
+      signalPrice: 1290,
+      availableCapitalRs: 100000,
+      simConfig: DEFAULT_PAPER_SIMULATION_CONFIG,
+    });
+    expect(pendingLimit.order.status).toBe('PENDING');
+    const cancelled = automatedPaperExecutionEngine.cancelOrder(pendingLimit.order, 'User cancelled');
+    expect(cancelled.updatedOrder.status).toBe('CANCELLED');
+    const dailyCnt = dailyTradeLimitManager.computeTodayCounter(
+      DEFAULT_AUTO_CAPITAL_CONFIG,
+      [cancelled.updatedOrder],
+      []
+    );
+    expect(dailyCnt.globalCompletedEntries).toBe(0);
+  });
+
+  it('triggers Session-End Exit (15:15 IST) & Strategy Invalidation Exit with accurate journal entries', () => {
+    const entry = automatedPaperExecutionEngine.simulateOrderExecution({
+      request: mkReq({ quantity: 10, marketPrice: 1300, stopLoss: 1280 }),
+      signalPrice: 1300,
+      availableCapitalRs: 100000,
+      simConfig: DEFAULT_PAPER_SIMULATION_CONFIG,
+    });
+
+    // Session-End Exit at 15:16 IST (09:46 UTC)
+    const lateSession = new Date('2026-12-18T09:46:00Z');
+    const sessExit = automatedPaperExecutionEngine.manageAutomatedPositions({
+      positions: [entry.position!],
+      orders: [entry.order],
+      latestPrices: { RELIANCE: 1308 },
+      simConfig: { ...DEFAULT_PAPER_SIMULATION_CONFIG, enableSessionEndExit: true, sessionEndExitIst: '15:15' },
+      isDemoMode: false,
+      now: lateSession,
+    });
+    expect(sessExit.anyPositionFullyClosed).toBe(true);
+    expect(sessExit.newJournalEntries[0].exitReason).toBe('SESSION_END_EXIT');
+    expect(sessExit.nextPositions[0].status).toBe('CLOSED_SESSION_END');
+
+    // Strategy Invalidation Exit on decisive downtrend candle breakdown (LONG position)
+    const baseTs = Math.floor(Date.UTC(2026, 11, 18, 4, 0, 0) / 1000);
+    const bearishCandles: NormalizedCandle[] = [];
+    let px = 1320;
+    for (let i = 0; i < 30; i += 1) {
+      const open = roundToTick(px);
+      const close = roundToTick(open - (i > 12 ? 3.5 : 0.4));
+      bearishCandles.push({
+        time: baseTs + i * 300,
+        open,
+        high: roundToTick(Math.max(open, close) + 1),
+        low: roundToTick(Math.min(open, close) - 1),
+        close,
+        volume: 200000,
+      });
+      px = close;
+    }
+    const invCheck = automatedPaperExecutionEngine.detectStrategyInvalidation(
+      entry.position!,
+      bearishCandles
+    );
+    expect(invCheck.invalidated).toBe(true);
+    expect(invCheck.basis).toContain('Supertrend flipped BEARISH');
   });
 });

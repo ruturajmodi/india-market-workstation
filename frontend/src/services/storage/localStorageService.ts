@@ -1,5 +1,5 @@
 import { APP_CONFIG, DEFAULT_INDICATOR_SETTINGS, DEFAULT_TOP_MOVER_PANELS } from '../../config/appConfig';
-import { DEFAULT_AUTO_CAPITAL_CONFIG, DEFAULT_AUTO_STRATEGIES, DEFAULT_PRIORITY_WEIGHTS } from '../../config/autoTradingConfig';
+import { DEFAULT_AUTO_CAPITAL_CONFIG, DEFAULT_AUTO_STRATEGIES, DEFAULT_PAPER_SIMULATION_CONFIG, DEFAULT_PRIORITY_WEIGHTS } from '../../config/autoTradingConfig';
 import { DEFAULT_SIGNAL_ENGINE_CONFIG } from '../../config/strategyLibrary';
 import {
   DEFAULT_AUTO_PAPER_RULES,
@@ -33,6 +33,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   autoPaperRules: DEFAULT_AUTO_PAPER_RULES.map((r) => ({ ...r })),
   autoTradingEnabled: false,
   autoCapitalConfig: { ...DEFAULT_AUTO_CAPITAL_CONFIG, priorityWeights: { ...DEFAULT_PRIORITY_WEIGHTS }, restrictedInstruments: [] },
+  paperSimConfig: { ...DEFAULT_PAPER_SIMULATION_CONFIG },
   autoStrategies: DEFAULT_AUTO_STRATEGIES.map((s) => ({ ...s, entryConditions: { ...s.entryConditions }, confirmationConditions: { ...s.confirmationConditions }, targets: { ...s.targets }, sessionRestriction: { ...s.sessionRestriction }, independentRisk: { ...s.independentRisk }, customSymbols: [...s.customSymbols] })),
   notificationPrefs: {
     inAppEnabled: true,
@@ -111,6 +112,10 @@ export const localStorageService = {
           : current.autoCapitalConfig.restrictedInstruments,
         operatingPolicy: 'WAIT',
       },
+      paperSimConfig: {
+        ...current.paperSimConfig,
+        ...(next.paperSimConfig || {}),
+      },
       notificationPrefs: {
           ...DEFAULT_PREFERENCES.notificationPrefs,
           ...(parsed.notificationPrefs || {}),
@@ -155,6 +160,10 @@ export const localStorageService = {
           ? next.autoCapitalConfig.restrictedInstruments
           : current.autoCapitalConfig.restrictedInstruments,
         operatingPolicy: 'WAIT',
+      },
+      paperSimConfig: {
+        ...current.paperSimConfig,
+        ...(next.paperSimConfig || {}),
       },
       notificationPrefs: {
         ...current.notificationPrefs,

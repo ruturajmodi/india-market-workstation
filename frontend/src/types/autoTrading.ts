@@ -397,3 +397,49 @@ export interface ExecutionLockState {
   lastChecks: ExecutionLockCheck[];
   lastCheckedAt: string | null;
 }
+
+export interface PaperSimulationConfig {
+  bidAskSpreadBps: number;             // Default: 4 bps (realistic NSE bid/ask spread)
+  slippageBps: number;                 // Default: 5 bps
+  simulatedLatencyMs: number;          // Default: 180 ms
+  enablePartialFills: boolean;         // Default: true
+  partialFillLiquidityThresholdQty: number; // Orders > threshold split into partial fills
+  partialFillRatioPct: number;         // Initial fill % (e.g. 60%)
+  enableGapSimulation: boolean;        // Fills at gapped market price if live price gaps beyond SL/Limit
+  enableStrategyInvalidationExit: boolean; // Auto-exits on VWAP/EMA13/Supertrend invalidation
+  enableSessionEndExit: boolean;       // Auto square-off intraday positions at sessionEndExitIst
+  sessionEndExitIst: string;           // Default: '15:15' IST
+  autoPollIntervalSeconds: number;     // Auto-cycle polling interval when armed (0 = manual only)
+  tp1BookPct: number;                  // Default: 40%
+  tp2BookPct: number;                  // Default: 30%
+  tp3BookPct: number;                  // Default: 30%
+  trailSlAfterT1: boolean;             // Default: true
+}
+
+export interface TradeLifecycleTransition {
+  id: string;
+  entityId: string;
+  symbol: string;
+  strategyName: string;
+  fromState: AutoTradeLifecycleState | null;
+  toState: AutoTradeLifecycleState;
+  timestamp: string;
+  detail: string;
+}
+
+export interface PaperSimulationFillReport {
+  status: 'FILLED' | 'PARTIALLY_FILLED' | 'PENDING' | 'REJECTED';
+  signalPrice: number;
+  effectiveBid: number;
+  effectiveAsk: number;
+  spreadCostPerUnit: number;
+  slippagePerUnit: number;
+  gapPerUnit: number;
+  latencyMs: number;
+  fillPrice: number | null;
+  filledQty: number;
+  remainingQty: number;
+  estimatedCharges: number;
+  rejectionReason?: string;
+  transitions: TradeLifecycleTransition[];
+}

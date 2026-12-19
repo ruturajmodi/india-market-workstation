@@ -40,9 +40,14 @@ export class CapitalAllocationManager {
       openPositions.reduce((acc, p) => acc + p.averageEntry * p.openQuantity, 0).toFixed(2)
     );
 
-    const pendingOrders = orders.filter((o) => o.status === 'PENDING');
+    const pendingOrders = orders.filter((o) => o.status === 'PENDING' || o.status === 'PARTIALLY_FILLED');
     const reservedForPendingOrders = Number(
-      pendingOrders.reduce((acc, o) => acc + o.requestedPrice * o.quantity, 0).toFixed(2)
+      pendingOrders
+        .reduce((acc, o) => {
+          const remQty = o.status === 'PARTIALLY_FILLED' ? (o.remainingQuantity ?? 0) : o.quantity;
+          return acc + o.requestedPrice * remQty;
+        }, 0)
+        .toFixed(2)
     );
 
     const otherRequiredReserves = Math.max(0, Number(config.otherRequiredReserves.toFixed(2)));

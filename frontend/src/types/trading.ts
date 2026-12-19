@@ -5,7 +5,7 @@ export type OrderSide = 'BUY' | 'SELL';
 export type OrderType = 'MARKET' | 'LIMIT' | 'SL' | 'SL_M';
 export type ProductType = 'INTRADAY' | 'DELIVERY';
 
-export type PaperOrderStatus = 'PENDING' | 'FILLED' | 'CANCELLED' | 'REJECTED';
+export type PaperOrderStatus = 'PENDING' | 'PARTIALLY_FILLED' | 'FILLED' | 'CANCELLED' | 'REJECTED';
 
 export type PositionStatus =
   | 'OPEN'
@@ -13,7 +13,9 @@ export type PositionStatus =
   | 'CLOSED_SL'
   | 'CLOSED_TARGET'
   | 'CLOSED_MANUAL'
-  | 'CLOSED_KILL_SWITCH';
+  | 'CLOSED_KILL_SWITCH'
+  | 'CLOSED_INVALIDATION'
+  | 'CLOSED_SESSION_END';
 
 export type ExitReason =
   | 'MANUAL_EXIT'
@@ -23,7 +25,9 @@ export type ExitReason =
   | 'TARGET_1'
   | 'TARGET_2'
   | 'TARGET_3'
-  | 'KILL_SWITCH';
+  | 'KILL_SWITCH'
+  | 'STRATEGY_INVALIDATION'
+  | 'SESSION_END_EXIT';
 
 export interface ChargesBreakdown {
   brokerage: number;
@@ -71,6 +75,12 @@ export interface PaperOrder {
   triggerPrice?: number;
   filledPrice?: number;
   slippageApplied: number;
+  spreadApplied?: number;
+  gapApplied?: number;
+  latencyMs?: number;
+  filledQuantity?: number;
+  remainingQuantity?: number;
+  lifecycleState?: string;
   stopLoss: number;
   target1: number;
   target2: number;

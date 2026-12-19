@@ -23,7 +23,7 @@ export class DailyTradeLimitManager {
     const nowMs = now.getTime();
 
     const todayFilledEntries = orders.filter(
-      (o) => o.status === 'FILLED' && getIstDateKey(o.filledAt || o.createdAt) === sessionDateIst
+      (o) => (o.status === 'FILLED' || o.status === 'PARTIALLY_FILLED') && getIstDateKey(o.filledAt || o.createdAt) === sessionDateIst
     );
 
     // Deduplicate by clientOrderId || id so multiple partial fills belonging to the same entry order count ONCE
