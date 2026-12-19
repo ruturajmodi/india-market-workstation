@@ -29,3 +29,12 @@
 ### 7. Backing Up or Moving Data Between Devices
 - Open **Settings → Backup, Export & Version → Export Full JSON Backup**.
 - Copy the `.json` file to your other device (Android/PC) and click **Import JSON Backup** to restore all watchlists, index cards, drawings, custom scans, paper positions, orders, trade journal, saved option spreads, backtests, and alerts.
+
+### 8. Rolling Back a GitHub Deployment
+- First export a full backup from **Settings → Backup, Export & Version → Export Full JSON Backup**.
+- In **GitHub Desktop → History**, right-click the commit to undo → **Revert changes in commit** → **Push origin** (or via CLI: `git revert HEAD --no-edit && git push origin main`).
+- GitHub Actions will automatically redeploy the previous release within ~2 minutes.
+
+### 9. Controlled Live Mode Shows "Execution Safety Hold Active"
+- This safety lock triggers automatically after a browser/app restart during an open live position, an HTTP timeout (`TIMEOUT_UNCERTAIN`), a partially filled order, or a broker-vs-local quantity mismatch.
+- Click **Reconcile Broker Books** inside **Auto Trading → 10. Paper-to-Live Readiness → Controlled Live Trading Environment** to synchronize authoritative broker positions and order book records before resuming.

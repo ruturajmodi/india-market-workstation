@@ -61,7 +61,7 @@ export const AutoTradingPage: React.FC<AutoTradingPageProps> = ({
             label={preferences.demoModeEnabled ? 'DEMO DATA FEED' : `PROVIDER: ${preferences.activeProvider.toUpperCase()}`}
             tone={preferences.demoModeEnabled ? 'warning' : 'neutral'}
           />
-          <StatusBadge label="PHASE 16 CONTROLLED LIVE PREPARATION" tone="info" />
+          <StatusBadge label="v2.0.0 AUTOMATED WORKSTATION" tone="positive" />
           <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
             Mode: {auto.safetyCheck.effectiveMode} · TF: {preferences.defaultTimeframe}
           </span>

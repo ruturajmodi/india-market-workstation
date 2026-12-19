@@ -221,7 +221,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     { id: 'charts_notifications', label: 'Charts, Theme & Notifications' },
     { id: 'backup_version', label: 'Backup, Export & Version' },
     { id: 'api_health', label: 'API Health Monitor' },
-    { id: 'qa_suite', label: 'QA & Acceptance (Phase 9)' },
+    { id: 'qa_suite', label: 'Final QA & 16 Scenarios (v2.0)' },
     { id: 'diagnostics', label: 'System Diagnostics' },
   ];
 
@@ -559,9 +559,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </span>
                 </div>
                 <div className="kv-row">
-                  <span className="kv-label">Alerts / Alert Logs / Saved Backtests</span>
+                  <span className="kv-label">Alerts / Alert Logs / Backtests (Single &amp; Portfolio)</span>
                   <span className="kv-value mono">
-                    {storeCounts.alerts ?? 0} / {storeCounts.alertHistory ?? 0} / {storeCounts.backtestRuns ?? 0}
+                    {storeCounts.alerts ?? 0} / {storeCounts.alertHistory ?? 0} / {(storeCounts.backtestRuns ?? 0) + (storeCounts.portfolioBacktestRuns ?? 0)}
+                  </span>
+                </div>
+                <div className="kv-row">
+                  <span className="kv-label">Auto Queue / Exec Log / 14-State / Live Log</span>
+                  <span className="kv-value mono">
+                    {storeCounts.autoTradingQueue ?? 0} / {storeCounts.autoExecutionLog ?? 0} / {storeCounts.autoLifecycleLog ?? 0} / {storeCounts.liveExecutionLog ?? 0}
                   </span>
                 </div>
               </div>

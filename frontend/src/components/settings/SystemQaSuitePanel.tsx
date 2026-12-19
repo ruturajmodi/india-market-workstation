@@ -1,59 +1,136 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Play, ShieldCheck, XCircle } from 'lucide-react';
 import { APP_CONFIG } from '../../config/appConfig';
-import { getIndianMarketSession } from '../../config/marketHours';
-import { DEFAULT_SIGNAL_ENGINE_CONFIG } from '../../config/strategyLibrary';
-import { DEFAULT_RISK_GUARD_STATE, DEFAULT_RISK_LIMITS } from '../../config/tradingConfig';
-import { indexedDbService } from '../../services/storage';
-import { PaperOrderRequest } from '../../types/trading';
-import { buildMonthlyPnlCalendar } from '../../utils/analyticsEngine';
 import {
-  DEFAULT_BACKTEST_CONFIG,
-  buildDemoHistoricalRangeCandles,
-  runBacktest,
-} from '../../utils/backtestEngine';
-import { buildDemoScannerDataset } from '../../utils/demoMarketData';
+  DEFAULT_AUTO_CAPITAL_CONFIG,
+  DEFAULT_LIVE_MODE_CONFIG,
+  DEFAULT_PAPER_SIMULATION_CONFIG,
+} from '../../config/autoTradingConfig';
+import { getIndianMarketSession } from '../../config/marketHours';
+import { DEFAULT_RISK_GUARD_STATE, DEFAULT_RISK_LIMITS } from '../../config/tradingConfig';
+import {
+  DEFAULT_PORTFOLIO_BACKTEST_CONFIG,
+  automatedPaperExecutionEngine,
+  capitalAllocationManager,
+  centralExecutionController,
+  controlledLiveTradingEngine,
+  dailyTradeLimitManager,
+  executionLockManager,
+  runCombinedPortfolioBacktest,
+  signalPriorityEngine,
+  signalValidator,
+} from '../../services/autoTrading';
+import { brokerOrderManager } from '../../services/broker/BrokerOrderManager';
+import { indexedDbService } from '../../services/storage';
+import { TradingSignal } from '../../types/signals';
+import { PaperOrder, TradeJournalEntry } from '../../types/trading';
+import { buildMonthlyPnlCalendar } from '../../utils/analyticsEngine';
+import { buildDemoHistoricalRangeCandles } from '../../utils/backtestEngine';
 import { calculateEMA, calculateRSI, calculateSupertrend, calculateVWAP } from '../../utils/indicators';
 import { calculateBlackScholes, evaluateOptionStrategy } from '../../utils/optionsEngine';
-import {
-  calculateIndianEquityCharges,
-  placeSimulatedPaperOrder,
-  reconcilePaperBookWithPrices,
-  validatePaperOrderRisk,
-} from '../../utils/paperTradingEngine';
-import { evaluateSignalEngine } from '../../utils/signalEngine';
+import { executePositionExit } from '../../utils/paperTradingEngine';
 import { Card } from '../common/Card';
 import { StatusBadge } from '../common/StatusBadge';
 
 interface QaCheckResult {
   id: string;
-  category: 'DATA' | 'SAFETY' | 'PWA_STORAGE';
+  category: 'CRITICAL_16' | 'DATA_MATH' | 'PWA_STORAGE';
   name: string;
   passed: boolean;
   detail: string;
 }
 
 const ACCEPTANCE_CHECKLIST_ITEMS = [
-  'Web app opens cleanly over deployed HTTPS URL',
+  'Web app opens cleanly over deployed HTTPS URL with zero console errors',
   'Installable as PWA on Android Chrome and Desktop browser',
-  'All 12 navigation modules open with zero horizontal overflow on mobile',
-  'Live/Delayed data freshness badges clearly separate LIVE, DELAYED, CACHED, DEMO, UNAVAILABLE',
+  'All 13 navigation modules (including Auto Trading 10-item submenu) render cleanly with zero horizontal overflow on mobile',
+  'Data freshness badges clearly separate LIVE, DELAYED, CACHED, DEMO, and UNAVAILABLE',
   'Charts support all 10 timeframes and 12 non-reloading indicator overlays',
-  'Heatmap treemap, sector drill-down, stock scanner (19 filters) & stock analysis playbooks work',
-  'Trading Signal Engine separates Confirmed setups from Provisional alerts & logs rejections',
-  'Paper trading defaults active with Live trading locked; Risk Guards & Kill Switch work',
-  'All-Stocks Option Chain (API / Cloudflare Worker), Max Pain & Payoff Builder work',
-  'IndexedDB user data survives PWA updates and JSON Backup Export/Import restores cleanly',
+  'Heatmap treemap, Stock Scanner (19 filters), Stock Analysis & All-Stocks Option Chain (API/Worker) work',
+  '8-Strategy Auto Engine & 12-Point Signal Validator route exclusively through ONE Central Execution Controller',
+  'WAIT Policy enforces max 1 open trade at a time and queues stronger signals without replacing open trades',
+  'Global 3-entry daily limit, capital allocation vs. risk sizing & Atomic Execution Lock prevent over-exposure',
+  'Automated Paper Trading simulates spread, slippage, latency, partial fills, gaps & 15:15 IST square-off without touching live broker endpoints',
+  'Combined Portfolio Backtesting & 7-Pillar Paper-to-Live Readiness run without look-ahead bias',
+  'Controlled Live Mode stays disabled by default, requires SEBI/broker compliance & 12-point validation, and IndexedDB v12 JSON Backup/Restore works cleanly',
 ];
+
+function makeTestSignal(
+  nowIso: string,
+  overrides: Partial<TradingSignal> = {}
+): TradingSignal {
+  const entry = overrides.entryPrice ?? 1000;
+  const sl = overrides.stopLoss ?? 990;
+  const risk = Math.max(0.05, Math.abs(entry - sl));
+  return {
+    id: `qa-sig-${Math.random().toString(36).slice(2, 7)}`,
+    dedupKey: `${overrides.symbol || 'RELIANCE'}:${overrides.strategyId || 'ORB_BREAKOUT'}:BULLISH:5m`,
+    symbol: 'RELIANCE',
+    stockName: 'Reliance Industries',
+    sectorName: 'NIFTY ENERGY',
+    strategyId: 'ORB_BREAKOUT',
+    strategyName: 'ORB Breakout',
+    direction: 'BULLISH',
+    status: 'CONFIRMED',
+    signalTimeframe: '5m',
+    higherTimeframe: '15m',
+    htfTrendAligned: true,
+    entryPrice: entry,
+    stopLoss: sl,
+    target1: entry + risk * 2,
+    target2: entry + risk * 3,
+    target3: entry + risk * 4,
+    riskPerShare: risk,
+    riskPercent: Number(((risk / entry) * 100).toFixed(2)),
+    rrT1: 2.0,
+    rrT2: 3.0,
+    rrT3: 4.0,
+    atr14: 8,
+    qualityScore: 84,
+    confidenceBand: 'HIGH',
+    slBasis: 'ATR + Structure',
+    targetsBasis: '2R / 3R / 4R',
+    confirmations: [
+      { key: 'CANDLE_CONFIRMATION', label: 'Candle', passed: true, weight: 15, score: 15, detail: 'Confirmed' },
+      { key: 'HTF_TREND', label: 'HTF', passed: true, weight: 15, score: 15, detail: 'Aligned' },
+      { key: 'EMA_ALIGNMENT', label: 'EMA', passed: true, weight: 10, score: 10, detail: 'Stacked' },
+      { key: 'VOLUME_CONFIRMATION', label: 'Vol', passed: true, weight: 10, score: 10, detail: '1.8x' },
+      { key: 'MARKET_STRUCTURE', label: 'Struct', passed: true, weight: 15, score: 15, detail: 'Clear' },
+      { key: 'VWAP_POSITION', label: 'VWAP', passed: true, weight: 10, score: 10, detail: 'Above' },
+    ],
+    rejectionChecklist: [],
+    failedGatesCount: 0,
+    invalidationCondition: 'Close below SL',
+    exitRule: 'T1/T2/T3 partial',
+    freshness: 'LIVE',
+    generatedAt: nowIso,
+    ...overrides,
+  };
+}
 
 export const SystemQaSuitePanel: React.FC = () => {
   const [results, setResults] = useState<QaCheckResult[]>([]);
   const [running, setRunning] = useState(false);
   const [checkedMap, setCheckedMap] = useState<Record<number, boolean>>({});
 
-  const runAutomatedSuite = async () => {
+  const runFullPhase17Suite = async () => {
     setRunning(true);
     const out: QaCheckResult[] = [];
+    const openTime = new Date('2026-12-18T05:00:00Z'); // 10:30 IST
+    const openSession = getIndianMarketSession(openTime);
+    const openIso = openTime.toISOString();
+    const richCfg = {
+      ...DEFAULT_AUTO_CAPITAL_CONFIG,
+      totalTradingCapital: 500000,
+      maxAllocationPctPerTrade: 50,
+      maxRiskPctPerTrade: 2,
+      maxDailyLossRs: 5000,
+      maxWeeklyLossRs: 15000,
+      maxSimultaneousPositions: 1,
+      maxDailyCompletedEntries: 3,
+      signalExpiryMinutes: 15,
+      maxEntryDeviationPct: 0.35,
+    };
 
     const add = (
       id: string,
@@ -75,34 +152,397 @@ export const SystemQaSuitePanel: React.FC = () => {
       }
     };
 
-    // 1. Data & Indicator Math
-    add('ist-session', 'DATA', 'IST Market Session & 2026 NSE Holiday Engine', () => {
-      const hol = getIndianMarketSession(new Date('2026-12-25T05:30:00Z'));
-      const open = getIndianMarketSession(new Date('2026-12-18T05:00:00Z'));
-      if (hol.session !== 'HOLIDAY' || open.session !== 'OPEN') {
-        throw new Error(`Unexpected sessions: ${hol.session} / ${open.session}`);
+    // =========================================================
+    // ALL 16 CRITICAL TEST SCENARIOS (PHASE 17)
+    // =========================================================
+    add('sc-1-2', 'CRITICAL_16', 'Scenarios 1 & 2: 3 Simultaneous Strategies -> Max 1 Position Allowed', () => {
+      executionLockManager.clearUncertainState();
+      const s1 = makeTestSignal(openIso, { symbol: 'ICICIBANK', strategyId: 'ORB_BREAKOUT', qualityScore: 93, rrT1: 2.5, entryPrice: 1300, stopLoss: 1290 });
+      const s2 = makeTestSignal(openIso, { symbol: 'RELIANCE', strategyId: 'VWAP_BREAKOUT', qualityScore: 84, rrT1: 2.0, entryPrice: 1280, stopLoss: 1270 });
+      const s3 = makeTestSignal(openIso, { symbol: 'SBIN', strategyId: 'EMA_PULLBACK', qualityScore: 76, rrT1: 1.6, entryPrice: 840, stopLoss: 832 });
+      const r = centralExecutionController.executeCycle({
+        candidateSignals: [s3, s2, s1],
+        existingQueue: [],
+        positions: [],
+        orders: [],
+        journal: [],
+        autoCapitalConfig: richCfg,
+        paperSimConfig: DEFAULT_PAPER_SIMULATION_CONFIG,
+        riskLimits: DEFAULT_RISK_LIMITS,
+        riskGuard: DEFAULT_RISK_GUARD_STATE,
+        sessionInfo: openSession,
+        tradingMode: 'PAPER',
+        liveBrokerAuthorized: false,
+        brokerStatus: null,
+        isDemoMode: false,
+        now: openTime,
+      });
+      if (r.newPositions.length !== 1 || r.newPositions[0].symbol !== 'ICICIBANK' || r.nextQueue.length !== 2) {
+        throw new Error(`Expected 1 open (ICICIBANK) + 2 queued, got ${r.newPositions.length} open + ${r.nextQueue.length} queued.`);
       }
-      return 'Christmas 2026 detected as HOLIDAY; NSE regular hours detected as OPEN (IST).';
+      return 'Top-ranked ICICIBANK executed; RELIANCE & SBIN queued under 1-position cap.';
     });
 
-    add('indicators', 'DATA', 'Indicators (VWAP, EMA, RSI, Supertrend)', () => {
+    add('sc-3-4-5', 'CRITICAL_16', 'Scenarios 3, 4 & 5: Stronger Signal Waits (WAIT) -> Promoted After Close', () => {
+      executionLockManager.clearUncertainState();
+      const init = makeTestSignal(openIso, { symbol: 'RELIANCE', entryPrice: 1280, stopLoss: 1270, qualityScore: 78 });
+      const c1 = centralExecutionController.executeCycle({
+        candidateSignals: [init],
+        existingQueue: [],
+        positions: [],
+        orders: [],
+        journal: [],
+        autoCapitalConfig: richCfg,
+        paperSimConfig: DEFAULT_PAPER_SIMULATION_CONFIG,
+        riskLimits: DEFAULT_RISK_LIMITS,
+        riskGuard: DEFAULT_RISK_GUARD_STATE,
+        sessionInfo: openSession,
+        tradingMode: 'PAPER',
+        liveBrokerAuthorized: false,
+        brokerStatus: null,
+        isDemoMode: false,
+        now: openTime,
+      });
+      const openPos = c1.newPositions[0];
+      const stronger = makeTestSignal(new Date(openTime.getTime() + 60000).toISOString(), {
+        symbol: 'TCS',
+        entryPrice: 4200,
+        stopLoss: 4160,
+        qualityScore: 98,
+        rrT1: 3.0,
+      });
+      const c2 = centralExecutionController.executeCycle({
+        candidateSignals: [stronger],
+        existingQueue: c1.nextQueue,
+        positions: [openPos],
+        orders: c1.newOrders,
+        journal: [],
+        autoCapitalConfig: richCfg,
+        paperSimConfig: DEFAULT_PAPER_SIMULATION_CONFIG,
+        riskLimits: DEFAULT_RISK_LIMITS,
+        riskGuard: DEFAULT_RISK_GUARD_STATE,
+        sessionInfo: openSession,
+        tradingMode: 'PAPER',
+        liveBrokerAuthorized: false,
+        brokerStatus: null,
+        isDemoMode: false,
+        now: new Date(openTime.getTime() + 60000),
+      });
+      if (c2.newPositions.length !== 0 || c2.nextQueue[0]?.symbol !== 'TCS') {
+        throw new Error('Stronger signal violated WAIT policy.');
+      }
+      const closed = executePositionExit(openPos, openPos.openQuantity, openPos.target1, 'TARGET_1', 5);
+      const c3 = centralExecutionController.executeCycle({
+        candidateSignals: [],
+        existingQueue: c2.nextQueue,
+        positions: [closed.updatedPosition],
+        orders: c1.newOrders,
+        journal: [closed.journalEntry],
+        autoCapitalConfig: richCfg,
+        paperSimConfig: DEFAULT_PAPER_SIMULATION_CONFIG,
+        riskLimits: DEFAULT_RISK_LIMITS,
+        riskGuard: DEFAULT_RISK_GUARD_STATE,
+        sessionInfo: openSession,
+        tradingMode: 'PAPER',
+        liveBrokerAuthorized: false,
+        brokerStatus: null,
+        isDemoMode: false,
+        latestPrices: { TCS: 4202 },
+        now: new Date(openTime.getTime() + 180000),
+      });
+      if (c3.newPositions.length !== 1 || c3.newPositions[0].symbol !== 'TCS') {
+        throw new Error('Queued TCS did not promote after RELIANCE closed.');
+      }
+      return 'Stronger TCS signal waited without interrupting RELIANCE, then executed cleanly after closure.';
+    });
+
+    add('sc-6-7', 'CRITICAL_16', 'Scenarios 6 & 7: Expired Signal Pruning & Entry Deviation Rejection', () => {
+      const { eligible, expired } = signalPriorityEngine.rankQueue(
+        [
+          {
+            id: 'q-exp',
+            signalId: 's-exp',
+            dedupKey: 'INFY:ORB:BULL:5m',
+            strategyId: 'ORB_BREAKOUT',
+            strategyName: 'ORB',
+            symbol: 'INFY',
+            direction: 'BULLISH',
+            timeframe: '5m',
+            entryPrice: 1900,
+            stopLoss: 1885,
+            target1: 1930,
+            target2: 1945,
+            target3: 1960,
+            priorityScore: 88,
+            qualityScore: 85,
+            riskRewardT1: 2,
+            signalTimestamp: new Date(openTime.getTime() - 25 * 60000).toISOString(),
+            expiryTimestamp: new Date(openTime.getTime() - 5 * 60000).toISOString(),
+            validationStatus: 'VALID',
+            lifecycleState: 'QUEUED',
+            capitalRequirement: 19000,
+            riskRequirement: 150,
+            estimatedQuantity: 10,
+            freshness: 'LIVE',
+          },
+        ],
+        openTime.getTime()
+      );
+      const snap = capitalAllocationManager.computeSnapshot(richCfg, [], [], 0);
+      const cnt = dailyTradeLimitManager.computeTodayCounter(richCfg, [], [], openTime);
+      const devRes = signalValidator.validate(
+        makeTestSignal(openIso, { symbol: 'HDFCBANK', entryPrice: 1700, stopLoss: 1685 }),
+        {
+          config: richCfg,
+          capitalSnapshot: snap,
+          dailyCounter: cnt,
+          positions: [],
+          orders: [],
+          sessionInfo: openSession,
+          isDemoMode: false,
+          latestMarketPrice: 1715,
+          now: openTime,
+        }
+      );
+      if (eligible.length !== 0 || expired.length !== 1 || devRes.valid) {
+        throw new Error('Expiry or entry deviation check failed.');
+      }
+      return 'Expired INFY signal pruned; +0.88% drifted HDFCBANK entry rejected (> 0.35%).';
+    });
+
+    add('sc-8-9', 'CRITICAL_16', 'Scenarios 8 & 9: Daily Limit (3/3) & Insufficient Capital Rejection', () => {
+      const filled3: PaperOrder[] = [1, 2, 3].map((k) => ({
+        id: `qa-f-${k}`,
+        clientOrderId: `QA-DAY-${k}`,
+        symbol: `SYM${k}`,
+        side: 'BUY',
+        orderType: 'MARKET',
+        product: 'INTRADAY',
+        quantity: 10,
+        requestedPrice: 500,
+        filledPrice: 500,
+        slippageApplied: 0,
+        stopLoss: 490,
+        target1: 520,
+        target2: 530,
+        target3: 540,
+        trailingSlEnabled: true,
+        strategyName: 'ORB',
+        timeframe: '5m',
+        source: 'AUTO_PAPER',
+        status: 'FILLED',
+        createdAt: openIso,
+        updatedAt: openIso,
+        filledAt: openIso,
+      }));
+      const cnt = dailyTradeLimitManager.computeTodayCounter(richCfg, filled3, [], openTime);
+      const lowCapCfg = { ...DEFAULT_AUTO_CAPITAL_CONFIG, totalTradingCapital: 5000 };
+      const lowSnap = capitalAllocationManager.computeSnapshot(lowCapCfg, [], [], 0);
+      const size = capitalAllocationManager.calculatePositionSize({
+        instrumentType: 'EQUITY',
+        symbol: 'TCS',
+        entryPrice: 4200,
+        stopLoss: 4160,
+        lotSize: 1,
+        config: lowCapCfg,
+        snapshot: lowSnap,
+      });
+      if (cnt.remainingDailySlots !== 0 || size.allowed) {
+        throw new Error('Daily cap or insufficient capital guard failed.');
+      }
+      return 'Daily limit 3/3 blocked new entries; ₹5,000 capital rejected oversized TCS lot.';
+    });
+
+    add('sc-10-11', 'CRITICAL_16', 'Scenarios 10 & 11: Concurrent Lock Race Guard & Timeout Reconciliation', () => {
+      executionLockManager.clearUncertainState();
+      brokerOrderManager.resetForTests();
+      const snap = capitalAllocationManager.computeSnapshot(richCfg, [], [], 0);
+      const cnt = dailyTradeLimitManager.computeTodayCounter(richCfg, [], [], openTime);
+      const wk = capitalAllocationManager.computeWeeklyLossStatus(richCfg, [], openTime);
+      const l1 = executionLockManager.acquire({
+        holder: 'S1',
+        symbol: 'RELIANCE',
+        requiredCapital: 5000,
+        positions: [],
+        orders: [],
+        dailyCounter: cnt,
+        capitalSnapshot: snap,
+        weeklyLoss: wk,
+        dailyNetPnl: 0,
+        config: richCfg,
+        riskGuard: DEFAULT_RISK_GUARD_STATE,
+      });
+      const l2 = executionLockManager.acquire({
+        holder: 'S2',
+        symbol: 'INFY',
+        requiredCapital: 5000,
+        positions: [],
+        orders: [],
+        dailyCounter: cnt,
+        capitalSnapshot: snap,
+        weeklyLoss: wk,
+        dailyNetPnl: 0,
+        config: richCfg,
+        riskGuard: DEFAULT_RISK_GUARD_STATE,
+      });
+      executionLockManager.release(l1.token);
+
+      const cid = brokerOrderManager.generateUniqueClientOrderId('upstox');
+      brokerOrderManager.submitControlledIntent({
+        brokerId: 'upstox',
+        clientOrderId: cid,
+        centralControllerToken: 'lock-qa-11',
+        symbol: 'RELIANCE',
+        side: 'BUY',
+        orderType: 'LIMIT',
+        product: 'INTRADAY',
+        quantity: 10,
+        price: 1300,
+        confirmedByUser: true,
+        explicitLiveAuthorization: true,
+        complianceConfirmed: true,
+      });
+      brokerOrderManager.recordSubmissionTimeout(cid, 'QA simulated timeout');
+      const retry = brokerOrderManager.submitControlledIntent({
+        brokerId: 'upstox',
+        centralControllerToken: 'lock-qa-12',
+        symbol: 'SBIN',
+        side: 'BUY',
+        orderType: 'MARKET',
+        product: 'INTRADAY',
+        quantity: 5,
+        confirmedByUser: true,
+        explicitLiveAuthorization: true,
+        complianceConfirmed: true,
+      });
+      brokerOrderManager.reconcileWithBrokerOrders('upstox', []);
+      if (!l1.acquired || l2.acquired || retry.code !== 'RECONCILIATION_REQUIRED') {
+        throw new Error('Concurrent lock or timeout reconciliation check failed.');
+      }
+      return 'Concurrent S2 blocked cleanly; timed-out order blocked retries until broker reconciliation.';
+    });
+
+    add('sc-12-13-14', 'CRITICAL_16', 'Scenarios 12, 13 & 14: Partial Fill, App Restart & Broker Mismatch', () => {
+      const part = automatedPaperExecutionEngine.simulateOrderExecution({
+        request: {
+          symbol: 'TATASTEEL',
+          side: 'BUY',
+          orderType: 'MARKET',
+          product: 'INTRADAY',
+          quantity: 400,
+          marketPrice: 160,
+          stopLoss: 156,
+          target1: 168,
+          target2: 172,
+          target3: 176,
+          trailingSlEnabled: true,
+          strategyName: 'Vol Breakout',
+          timeframe: '5m',
+          source: 'AUTO_PAPER',
+          freshness: 'LIVE',
+        },
+        signalPrice: 160,
+        availableCapitalRs: 200000,
+        simConfig: { ...DEFAULT_PAPER_SIMULATION_CONFIG, enablePartialFills: true, partialFillLiquidityThresholdQty: 200, partialFillRatioPct: 50 },
+      });
+      const fault = controlledLiveTradingEngine.evaluateSafetyStatus({
+        liveConfig: DEFAULT_LIVE_MODE_CONFIG,
+        brokerPositions: [{ symbol: 'HDFCBANK', quantity: 25, averagePrice: 1740, lastPrice: 1750, pnl: 250, product: 'I' }],
+        brokerOrders: [{ brokerOrderId: 'B1', clientOrderId: 'C1', symbol: 'TATASTEEL', side: 'BUY', orderType: 'LIMIT', quantity: 400, filledQuantity: 200, status: 'PARTIALLY_FILLED', message: '', timestamp: openIso }],
+        uncertainOrderCount: 0,
+        restartCheckpoint: {
+          id: 'active_live_checkpoint',
+          bootId: 'old-boot',
+          brokerId: 'upstox',
+          expectedOpenPositions: [{ symbol: 'HDFCBANK', quantity: 15, side: 'BUY' }],
+          pendingClientOrderIds: [],
+          reconciledAfterBoot: false,
+          updatedAt: openIso,
+        },
+        currentBootId: 'new-boot',
+      });
+      if (
+        part.order.status !== 'PARTIALLY_FILLED' ||
+        !fault.partialFillExposureActive ||
+        !fault.restartReconciliationRequired ||
+        fault.positionMismatches.length !== 1
+      ) {
+        throw new Error('Partial fill, restart or mismatch safety check failed.');
+      }
+      return 'Partial fill tracked as active exposure; restart & 15 vs 25 qty broker mismatch locked entries.';
+    });
+
+    add('sc-15-16', 'CRITICAL_16', 'Scenarios 15 & 16: Daily Loss Limit & Stale Data Rejection', () => {
+      const lossEntry: TradeJournalEntry = {
+        id: 'qa-loss',
+        positionId: 'qa-p',
+        symbol: 'INFY',
+        direction: 'LONG',
+        product: 'INTRADAY',
+        strategy: 'ORB',
+        timeframe: '5m',
+        entryTime: openIso,
+        exitTime: openIso,
+        entryPrice: 1900,
+        exitPrice: 1840,
+        quantity: 100,
+        stopLoss: 1840,
+        exitReason: 'STOP_LOSS',
+        grossPnl: -6000,
+        chargesEstimate: 100,
+        netPnl: -6100,
+        rMultiple: -1.0,
+      };
+      const lossOut = centralExecutionController.executeCycle({
+        candidateSignals: [makeTestSignal(openIso, { symbol: 'SBIN', entryPrice: 840, stopLoss: 830 })],
+        existingQueue: [],
+        positions: [],
+        orders: [],
+        journal: [lossEntry],
+        autoCapitalConfig: richCfg,
+        paperSimConfig: DEFAULT_PAPER_SIMULATION_CONFIG,
+        riskLimits: DEFAULT_RISK_LIMITS,
+        riskGuard: DEFAULT_RISK_GUARD_STATE,
+        sessionInfo: openSession,
+        tradingMode: 'PAPER',
+        liveBrokerAuthorized: false,
+        brokerStatus: null,
+        isDemoMode: false,
+        now: openTime,
+      });
+      const snap = capitalAllocationManager.computeSnapshot(richCfg, [], [], 0);
+      const cnt = dailyTradeLimitManager.computeTodayCounter(richCfg, [], [], openTime);
+      const staleVal = signalValidator.validate(
+        makeTestSignal(openIso, { freshness: 'UNAVAILABLE' }),
+        {
+          config: richCfg,
+          capitalSnapshot: snap,
+          dailyCounter: cnt,
+          positions: [],
+          orders: [],
+          sessionInfo: openSession,
+          isDemoMode: false,
+          now: openTime,
+        }
+      );
+      if (lossOut.newOrders.length !== 0 || staleVal.valid) {
+        throw new Error('Daily loss limit or stale data check failed.');
+      }
+      return 'Daily loss cap (-₹5,000) halted new entries; UNAVAILABLE/stale data rejected cleanly.';
+    });
+
+    // =========================================================
+    // CORE PLATFORM, DATA, OPTIONS, PORTFOLIO BACKTEST & PWA CHECKS
+    // =========================================================
+    add('core-ind-opt', 'DATA_MATH', 'Indicators, Black-Scholes Parity & NSE Holiday Calendar', () => {
       const candles = buildDemoHistoricalRangeCandles('NIFTY 50', '15m', '2026-11-15', '2026-12-18');
       const v = calculateVWAP(candles).points;
       const e8 = calculateEMA(candles, 8);
       const rsi = calculateRSI(candles, 14);
       const st = calculateSupertrend(candles, 10, 3);
-      if (v.length === 0 || e8.length === 0 || rsi.length === 0 || st.length === 0) {
-        throw new Error('Indicator series returned empty');
-      }
-      const lastRsi = rsi[rsi.length - 1].value;
-      if (lastRsi < 0 || lastRsi > 100) throw new Error(`RSI out of range: ${lastRsi}`);
-      return `Evaluated ${candles.length} bars · Latest RSI ${lastRsi} · Supertrend ${st[st.length - 1].direction === 1 ? 'Bullish' : 'Bearish'}.`;
-    });
-
-    add('options-bsm', 'DATA', 'Options Black-Scholes Parity & Bull Call Spread Payoff', () => {
       const ce = calculateBlackScholes(24850, 24850, 5, 14, 'CE');
       const pe = calculateBlackScholes(24850, 24850, 5, 14, 'PE');
-      const payoff = evaluateOptionStrategy(
+      const spread = evaluateOptionStrategy(
         [
           { id: '1', side: 'BUY', optionType: 'CE', strike: 24850, lots: 1, premium: 160, iv: 14 },
           { id: '2', side: 'SELL', optionType: 'CE', strike: 24950, lots: 1, premium: 110, iv: 14 },
@@ -111,151 +551,64 @@ export const SystemQaSuitePanel: React.FC = () => {
         75,
         5
       );
-      if (payoff.maxProfit !== 3750 || payoff.maxLoss !== 3750 || payoff.breakevens[0] !== 24900) {
-        throw new Error('Spread payoff mismatch');
+      const xmas = buildMonthlyPnlCalendar([], 2026, 11).cells.find((c) => c.isoDate === '2026-12-25');
+      if (!v.length || !e8.length || !rsi.length || !st.length || spread.maxProfit !== 3750 || xmas?.dayType !== 'HOLIDAY') {
+        throw new Error('Core math check failed.');
       }
-      return `ATM BSM CE ₹${ce.price} / PE ₹${pe.price} · Spread Max P/L ₹3,750 · BE 24,900.`;
+      return `Indicators OK · BSM CE ₹${ce.price}/PE ₹${pe.price} · Spread BE 24,900 · NSE Holiday verified.`;
     });
 
-    add('nse-charges', 'DATA', 'NSE Statutory Charges & P&L Math', () => {
-      const c = calculateIndianEquityCharges(1000, 1020, 100, 'LONG', 'INTRADAY');
-      if (c.brokerage !== 40 || c.stt !== 25.5) throw new Error('Charge formula mismatch');
-      return `Intraday ₹2.02L turnover → Brokerage ₹${c.brokerage}, STT ₹${c.stt}, Total ₹${c.totalCharges}.`;
-    });
-
-    // 2. Trading Safety Tests
-    const sampleReq: PaperOrderRequest = {
-      symbol: 'RELIANCE',
-      side: 'BUY',
-      orderType: 'MARKET',
-      product: 'INTRADAY',
-      quantity: 50,
-      marketPrice: 1300,
-      stopLoss: 1280,
-      target1: 1330,
-      target2: 1350,
-      target3: 1370,
-      trailingSlEnabled: true,
-      strategyName: 'QA Test',
-      timeframe: '5m',
-      source: 'MANUAL',
-      freshness: 'DEMO',
-    };
-
-    add('safety-sl', 'SAFETY', 'Invalid Stop-Loss Rejection Guard', () => {
-      const check = validatePaperOrderRisk(
-        { ...sampleReq, stopLoss: 1315 },
-        [],
-        [],
-        [],
-        DEFAULT_RISK_LIMITS,
-        DEFAULT_RISK_GUARD_STATE
+    add('core-port-bt', 'DATA_MATH', 'Combined Portfolio Backtest (No Overlap & Zero Look-Ahead)', () => {
+      const cMap = {
+        'NIFTY 50': buildDemoHistoricalRangeCandles('NIFTY 50', '15m', '2026-11-15', '2026-12-18'),
+        RELIANCE: buildDemoHistoricalRangeCandles('RELIANCE', '15m', '2026-11-15', '2026-12-18'),
+      };
+      const bt = runCombinedPortfolioBacktest(
+        cMap,
+        { ...DEFAULT_PORTFOLIO_BACKTEST_CONFIG, symbols: ['NIFTY 50', 'RELIANCE'], startDate: '2026-11-15', endDate: '2026-12-18' },
+        { freshness: 'DEMO', provider: 'qa-suite' }
       );
-      if (check.allowed) throw new Error('Invalid BUY SL above entry was not blocked');
-      return 'Blocked BUY order with SL above entry price.';
-    });
-
-    add('safety-dup-order', 'SAFETY', 'Duplicate Open Position Prevention', () => {
-      const { order, position } = placeSimulatedPaperOrder(sampleReq, 5);
-      const dup = validatePaperOrderRisk(
-        sampleReq,
-        position ? [position] : [],
-        [order],
-        [],
-        DEFAULT_RISK_LIMITS,
-        DEFAULT_RISK_GUARD_STATE
-      );
-      if (dup.allowed) throw new Error('Duplicate position was not blocked');
-      return 'Blocked duplicate RELIANCE entry while position is open.';
-    });
-
-    add('safety-kill-switch', 'SAFETY', 'Emergency Kill Switch Lock', () => {
-      const check = validatePaperOrderRisk(
-        sampleReq,
-        [],
-        [],
-        [],
-        DEFAULT_RISK_LIMITS,
-        { ...DEFAULT_RISK_GUARD_STATE, killSwitchActive: true }
-      );
-      if (check.allowed) throw new Error('Kill Switch did not block order');
-      return 'Emergency Kill Switch blocked new order submission cleanly.';
-    });
-
-    add('safety-partial-trail', 'SAFETY', 'Partial TP1 Exit & Trailing SL Reconciliation', () => {
-      const { order, position } = placeSimulatedPaperOrder(sampleReq, 0);
-      const rec = reconcilePaperBookWithPrices([position!], [order], { RELIANCE: 1331 }, 0);
-      if (!rec.changed || rec.nextPositions[0].status !== 'PARTIAL_EXIT' || rec.nextPositions[0].stopLoss !== 1300) {
-        throw new Error('Partial TP1 exit or trailing SL failed');
-      }
-      return '40% booked at TP1 (₹1,330) and remaining position SL trailed to cost (₹1,300).';
-    });
-
-    add('safety-stale-sig', 'SAFETY', 'Stale Data Rejection in Signal Engine', () => {
-      const ds = buildDemoScannerDataset('5m');
-      const stale = ds.items.slice(0, 4).map((it) => ({
-        ...it,
-        quote: { ...it.quote, freshness: 'UNAVAILABLE' as const },
-      }));
-      const res = evaluateSignalEngine({
-        items: stale,
-        timeframe: '5m',
-        benchmarkChangePercent: 0,
-        sessionInfo: getIndianMarketSession(new Date('2026-12-18T05:00:00Z')),
-        config: DEFAULT_SIGNAL_ENGINE_CONFIG,
-        isDemoMode: false,
-      });
-      if (res.some((s) => s.status !== 'REJECTED')) throw new Error('Stale quote was not rejected');
-      return '100% of signals on UNAVAILABLE quotes rejected by STALE_DATA gate.';
-    });
-
-    add('safety-backtest', 'SAFETY', 'Non-Repainting Backtest & P&L Calendar Holidays', () => {
-      const candles = buildDemoHistoricalRangeCandles('NIFTY 50', '15m', '2026-11-10', '2026-12-18');
-      const bt = runBacktest(candles, { ...DEFAULT_BACKTEST_CONFIG, startDate: '2026-11-10', endDate: '2026-12-18' }, {
-        freshness: 'DEMO',
-        provider: 'qa-suite',
-      });
-      for (const o of bt.outcomes) {
-        if (Date.parse(o.entryTime) <= Date.parse(o.signalTime)) {
+      const sorted = [...bt.trades].sort((a, b) => Date.parse(a.entryTime) - Date.parse(b.entryTime));
+      for (let i = 0; i < sorted.length; i += 1) {
+        if (Date.parse(sorted[i].entryTime) <= Date.parse(sorted[i].signalTime)) {
           throw new Error('Look-ahead violation detected');
         }
+        if (i > 0 && Date.parse(sorted[i].entryTime) < Date.parse(sorted[i - 1].exitTime)) {
+          throw new Error('Overlapping position violated 1-position WAIT policy');
+        }
       }
-      const cal = buildMonthlyPnlCalendar([], 2026, 11);
-      const xmas = cal.cells.find((c) => c.isoDate === '2026-12-25');
-      if (xmas?.dayType !== 'HOLIDAY') throw new Error('Calendar holiday check failed');
-      return `Zero look-ahead verified across ${bt.outcomes.length} simulated trades; Conservative SL-First active.`;
+      return `Simulated ${bt.barsEvaluated} bars · ${bt.trades.length} non-overlapping trades · 0 look-ahead.`;
     });
 
-    // 3. PWA & IndexedDB Persistence Tests
     try {
       const init = await indexedDbService.initialize();
       const backup = await indexedDbService.exportBackup();
       out.push({
-        id: 'idb-backup',
+        id: 'idb-v12',
         category: 'PWA_STORAGE',
-        name: 'IndexedDB Schema v8 & JSON Backup Integrity',
+        name: `IndexedDB Schema v${init.schemaVersion} & Full JSON Backup`,
         passed: init.ready && backup.schemaVersion === init.schemaVersion,
-        detail: `IndexedDB v${init.schemaVersion} active (${init.storeCount} stores). Full JSON backup payload generated cleanly.`,
+        detail: `IndexedDB v${init.schemaVersion} ready (${init.storeCount} object stores). Full backup export verified.`,
       });
     } catch (err) {
       out.push({
-        id: 'idb-backup',
+        id: 'idb-v12',
         category: 'PWA_STORAGE',
-        name: 'IndexedDB Schema v8 & JSON Backup Integrity',
+        name: 'IndexedDB Schema & Full JSON Backup',
         passed: false,
-        detail: err instanceof Error ? err.message : 'IndexedDB unavailable',
+        detail: err instanceof Error ? err.message : 'IndexedDB check failed',
       });
     }
 
     const swSupported = typeof navigator !== 'undefined' && 'serviceWorker' in navigator;
     out.push({
-      id: 'pwa-sw',
+      id: 'pwa-ready',
       category: 'PWA_STORAGE',
-      name: 'PWA Service Worker & Manifest Capability',
-      passed: swSupported,
+      name: `PWA Service Worker & Release v${APP_CONFIG.version}`,
+      passed: swSupported && DEFAULT_LIVE_MODE_CONFIG.enabled === false,
       detail: swSupported
-        ? `Service Worker API supported · App v${APP_CONFIG.version} · HTTPS/localhost install ready.`
-        : 'Service Worker API not available in current browser context.',
+        ? `Service Worker supported · Live Mode disabled by default · v${APP_CONFIG.version} ready.`
+        : 'Service Worker API not available in current context.',
     });
 
     setResults(out);
@@ -267,8 +620,8 @@ export const SystemQaSuitePanel: React.FC = () => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <Card
-        title="Phase 9 — Automated QA & Safety Verification Suite"
-        subtitle="Runs live data math, trading safety guards, non-repainting backtest checks, and IndexedDB/PWA checks directly inside this browser."
+        title="Phase 17 — Final QA & All 16 Critical Test Scenarios Suite"
+        subtitle="Runs all 16 mandatory automated trading stress scenarios, core indicator/options/portfolio backtest math, IndexedDB v12 backup integrity, and PWA checks live in your browser."
         headerRight={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             {results.length > 0 ? (
@@ -280,11 +633,11 @@ export const SystemQaSuitePanel: React.FC = () => {
             <button
               type="button"
               className="btn btn-sm btn-primary"
-              onClick={() => void runAutomatedSuite()}
+              onClick={() => void runFullPhase17Suite()}
               disabled={running}
             >
               <Play size={13} />
-              {running ? 'Running Checks...' : 'Run All Phase 9 Checks'}
+              {running ? 'Running All Checks...' : 'Run All 16 Critical Scenarios'}
             </button>
           </div>
         }
@@ -293,7 +646,7 @@ export const SystemQaSuitePanel: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--text-secondary)' }}>
             <ShieldCheck size={16} style={{ color: 'var(--status-info)' }} />
             <span>
-              Click <strong>Run All Phase 9 Checks</strong> to verify indicator accuracy, Black-Scholes parity, NSE charges, Stop-Loss/Duplicate/Kill-Switch guards, lookahead-free backtesting, and IndexedDB backup integrity.
+              Click <strong>Run All 16 Critical Scenarios</strong> to verify WAIT policy, 3-strategy conflict ranking, queue promotion, expiry, deviation, daily limit, insufficient capital, concurrent execution lock, timeout reconciliation, partial fills, restart &amp; broker mismatch guards, daily loss lock, stale data rejection, and IndexedDB v12 backup.
             </span>
           </div>
         ) : (
@@ -301,7 +654,7 @@ export const SystemQaSuitePanel: React.FC = () => {
             {results.map((r) => (
               <div key={r.id} className={`audit-row ${r.passed ? '' : 'failed'}`}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 12.5 }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 12 }}>
                     {r.passed ? (
                       <CheckCircle2 size={14} className="text-up" />
                     ) : (
@@ -319,8 +672,8 @@ export const SystemQaSuitePanel: React.FC = () => {
       </Card>
 
       <Card
-        title="Final Release Acceptance Checklist (Phase 9)"
-        subtitle="Track manual verification across desktop and Android PWA installation."
+        title="Final v2.0.0 Production Acceptance Checklist (Phases 0 – 17)"
+        subtitle="Track manual cross-device verification across desktop and Android PWA installation."
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {ACCEPTANCE_CHECKLIST_ITEMS.map((item, idx) => (

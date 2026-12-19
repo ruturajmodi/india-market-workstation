@@ -1,9 +1,12 @@
-# Workstation Architecture (`v1.7.0` — Phase 16 Controlled Live Trading Preparation)
+# Workstation Architecture (`v2.0.0` Final Release — Phases 0 to 17)
 
-## 1. Dual-Environment Separation (Paper vs. Controlled Live)
-- **Paper Trading** remains the default safe mode on boot (`DEFAULT_LIVE_MODE_CONFIG.enabled = false`, backend `ENABLE_LIVE_TRADING = false`).
-- **Controlled Live Environment (`ControlledLiveTradingEngine.ts` + `LiveExecutionSafetyController.ts`):** Requires explicit user activation (`ENABLE LIVE`), Broker Account User ID verification, all 5 SEBI/exchange & broker compliance items, backend `ENABLE_LIVE_TRADING=true`, Central Execution Controller lock token, and all 12 Mandatory Live Validation gates before any order can be transmitted.
-- **Fault Handling Invariants:** API acknowledgements never assume a fill (`OPEN`/`SUBMITTED` until reconciled); partially filled entries are treated as active exposure; HTTP timeouts enter `TIMEOUT_UNCERTAIN` and lock retries; application restarts during open/pending live trades and broker-position mismatches mandate reconciliation before resuming live entries.
+## 1. Three-Tier Modular Design
+- **Frontend PWA (`frontend/`):** React 18 + Vite 5 + TypeScript 5 + `lightweight-charts` v4 + `idb` + `vite-plugin-pwa` + `vitest`. Static HTTPS PWA with zero private secrets.
+- **Node.js Backend (`backend/`):** Express + TypeScript API proxy with `helmet`, `cors`, `express-rate-limit`, `node-cache`, market data adapters (Upstox v3 + Yahoo delayed), verified RSS news, server-side Telegram/Webhook notifications, and multi-broker isolation (`BrokerRegistry`: `UpstoxBrokerAdapter` + `FyersBrokerAdapter`, `BrokerTokenStore` CSRF OAuth, `BrokerOrderStateMachine`).
+- **Cloudflare Worker (`worker/option-chain-worker.js`):** Optional zero-cost edge proxy supporting All-Stocks Option Chains, verified RSS news, and Telegram alerts.
 
-## 2. Persistence Schema (`india_market_workstation_db`, v12 — 20 Object Stores)
-Non-destructively migrates `v11 → v12` adding `liveExecutionLog` and `liveSessionState` (restart checkpoint), both included in full JSON Backup Export/Import.
+## 2. Single Authoritative Auto Trading Pipeline (`frontend/src/services/autoTrading/`)
+`Market Data → MultiStrategyEngine (8 Families + 9:30–9:35 IST ORB) → SignalValidator (12 Gates) → SignalPriorityEngine (10 Configurable Factors + Queue Revalidation) → CapitalAllocationManager (Equity & Options Premium Risk + Weekly Loss) → DailyTradeLimitManager (IST 3-Entry Cap) → ExecutionLockManager (Atomic 7-Check Lock) → CentralExecutionController (WAIT Policy) → AutomatedPaperExecutionEngine (Paper) OR ControlledLiveTradingEngine (12-Point Live Pre-Check, Disabled by Default) → Trade Journal & 14-State Lifecycle Log`
+
+## 3. Persistence Schema (`india_market_workstation_db`, v12 — 20 Object Stores)
+`watchlists`, `indexCards`, `fiiDiiEntries`, `chartDrawings`, `customScans`, `tradingSignals`, `savedOptionStrategies`, `backtestRuns`, `portfolioBacktestRuns`, `paperOrders`, `paperTrades`, `paperPositions`, `tradeJournal`, `alerts`, `alertHistory`, `autoTradingQueue`, `autoExecutionLog`, `autoDailyStats`, `autoLifecycleLog`, `liveExecutionLog`, `liveSessionState`, `marketCache`, `appMeta` — with additive non-destructive migrations and full JSON Export/Import backup.
