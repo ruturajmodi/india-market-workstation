@@ -11,8 +11,8 @@ import { NavItem } from '../types/navigation';
 export const APP_CONFIG = {
   appName: 'India Market Workstation',
   shortName: 'Market Desk',
-  version: '1.5.0-phase14',
-  currentPhase: 14,
+  version: '1.6.0-phase15',
+  currentPhase: 15,
   timezone: 'Asia/Kolkata',
   dateFormat: 'DD-MM-YYYY',
   defaultApiBaseUrl: (import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000').replace(/\/$/, ''),

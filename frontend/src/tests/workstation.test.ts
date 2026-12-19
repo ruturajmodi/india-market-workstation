@@ -56,6 +56,7 @@ import {
   signalPriorityEngine,
   signalValidator,
 } from '../services/autoTrading';
+import { brokerOrderManager } from '../services/broker/BrokerOrderManager';
 import { evaluateSignalEngine, roundToTick } from '../utils/signalEngine';
 
 function buildSyntheticUptrendCandles(count = 220, startPrice = 1000): NormalizedCandle[] {
@@ -1331,5 +1332,136 @@ describe('Phase 14 — Combined Portfolio Backtesting, 13-Metric Analytics & 7-P
     expect(report.pillars.length).toBe(7);
     expect(report.verdictLabel).toBe('NOT_READY_YET');
     expect(report.disclaimer.toLowerCase()).toContain('informational only');
+  });
+});
+describe('Phase 15 — Secure Broker Order Management, Idempotency, Timeout Reconciliation & Governance', () => {
+  it('blocks direct strategy calls without a CentralExecutionController lock token and keeps live execution disabled in Phase 15', () => {
+    brokerOrderManager.resetForTests();
+    executionLockManager.clearUncertainState();
+
+    // 1. Direct strategy call (missing controller token) -> MUST BE BLOCKED
+    const directRes = brokerOrderManager.submitControlledIntent({
+      brokerId: 'upstox',
+      centralControllerToken: null,
+      symbol: 'RELIANCE',
+      side: 'BUY',
+      orderType: 'LIMIT',
+      product: 'INTRADAY',
+      quantity: 10,
+      price: 1300,
+      confirmedByUser: true,
+    });
+    expect(directRes.accepted).toBe(false);
+    expect(directRes.code).toBe('DIRECT_STRATEGY_CALL_BLOCKED');
+
+    // 2. F&O invalid lot size (NIFTY 50 lot is 75; qty 50 must fail lot-size validation)
+    const badLot = brokerOrderManager.submitControlledIntent({
+      brokerId: 'upstox',
+      centralControllerToken: 'lock-test-token-1',
+      symbol: 'NIFTY 50',
+      side: 'BUY',
+      orderType: 'LIMIT',
+      product: 'INTRADAY',
+      quantity: 50,
+      price: 140,
+      isFno: true,
+      confirmedByUser: true,
+    });
+    expect(badLot.accepted).toBe(false);
+    expect(badLot.code).toBe('VALIDATION_FAILED');
+    expect(badLot.message).toContain('lot size');
+
+    // 3. Valid Central Controller intent passes validation, generates unique clientOrderId, and stays locked in Phase 15
+    const cid = brokerOrderManager.generateUniqueClientOrderId('upstox');
+    const validRes = brokerOrderManager.submitControlledIntent({
+      brokerId: 'upstox',
+      clientOrderId: cid,
+      centralControllerToken: 'lock-test-token-2',
+      symbol: 'NIFTY 50',
+      side: 'BUY',
+      orderType: 'LIMIT',
+      product: 'INTRADAY',
+      quantity: 75,
+      price: 140,
+      isFno: true,
+      confirmedByUser: true,
+    });
+    expect(validRes.accepted).toBe(false);
+    expect(validRes.code).toBe('PHASE_15_LIVE_EXECUTION_LOCKED');
+    expect(validRes.state).toBe('VALIDATED');
+    expect(validRes.entry?.clientOrderId).toBe(cid);
+
+    // 4. Duplicate idempotency check blocks same clientOrderId
+    const dupRes = brokerOrderManager.submitControlledIntent({
+      brokerId: 'upstox',
+      clientOrderId: cid,
+      centralControllerToken: 'lock-test-token-3',
+      symbol: 'NIFTY 50',
+      side: 'BUY',
+      orderType: 'LIMIT',
+      product: 'INTRADAY',
+      quantity: 75,
+      price: 140,
+      isFno: true,
+      confirmedByUser: true,
+    });
+    expect(dupRes.code).toBe('DUPLICATE_IDEMPOTENCY_BLOCK');
+  });
+
+  it('locks ExecutionLockManager on order timeout and blocks retries until broker order book reconciliation clears it', () => {
+    brokerOrderManager.resetForTests();
+    executionLockManager.clearUncertainState();
+
+    const cid = brokerOrderManager.generateUniqueClientOrderId('fyers');
+    brokerOrderManager.submitControlledIntent({
+      brokerId: 'fyers',
+      clientOrderId: cid,
+      centralControllerToken: 'lock-test-fyers-1',
+      symbol: 'SBIN',
+      side: 'BUY',
+      orderType: 'MARKET',
+      product: 'INTRADAY',
+      quantity: 10,
+      confirmedByUser: true,
+    });
+
+    // Simulate network timeout on broker submission
+    const timedOut = brokerOrderManager.recordSubmissionTimeout(cid, 'FYERS API timed out after 8000ms');
+    expect(timedOut?.state).toBe('TIMEOUT_UNCERTAIN');
+    expect(executionLockManager.getState().uncertainExecutionBlocked).toBe(true);
+
+    // Attempt retry before reconciling -> MUST BE BLOCKED
+    const retryBlocked = brokerOrderManager.submitControlledIntent({
+      brokerId: 'fyers',
+      clientOrderId: brokerOrderManager.generateUniqueClientOrderId('fyers'),
+      centralControllerToken: 'lock-test-fyers-2',
+      symbol: 'ICICIBANK',
+      side: 'BUY',
+      orderType: 'MARKET',
+      product: 'INTRADAY',
+      quantity: 5,
+      confirmedByUser: true,
+    });
+    expect(retryBlocked.code).toBe('RECONCILIATION_REQUIRED');
+
+    // Reconcile against broker order book where the timed-out order actually executed!
+    const rec = brokerOrderManager.reconcileWithBrokerOrders('fyers', [
+      {
+        brokerOrderId: 'FY-998877',
+        clientOrderId: cid,
+        symbol: 'SBIN',
+        side: 'BUY',
+        orderType: 'MARKET',
+        quantity: 10,
+        status: 'COMPLETE',
+        message: 'Filled on NSE',
+        timestamp: new Date().toISOString(),
+      },
+    ]);
+    expect(rec.foundOnBrokerCount).toBe(1);
+    expect(rec.remainingUncertainCount).toBe(0);
+    expect(executionLockManager.getState().uncertainExecutionBlocked).toBe(false);
+    expect(brokerOrderManager.listEntries('fyers')[0].state).toBe('COMPLETE');
+    expect(brokerOrderManager.listEntries('fyers')[0].brokerOrderId).toBe('FY-998877');
   });
 });

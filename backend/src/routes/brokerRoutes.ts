@@ -1,65 +1,208 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import { serverConfig } from '../config/env';
 import { BrokerOrderRequest } from '../services/broker/BrokerInterface';
-import { upstoxBrokerAdapter } from '../services/broker/UpstoxBrokerAdapter';
+import { brokerOrderStateMachine } from '../services/broker/BrokerOrderStateMachine';
+import { brokerRegistry } from '../services/broker/BrokerRegistry';
 
 export const brokerRouter = Router();
 
-brokerRouter.get('/status', async (_req: Request, res: Response, next: NextFunction) => {
+function pickBroker(req: Request) {
+  const q = typeof req.query.broker === 'string' ? req.query.broker : undefined;
+  return brokerRegistry.getAdapter(q);
+}
+
+brokerRouter.get('/list', (_req: Request, res: Response) => {
+  res.json({
+    ok: true,
+    data: {
+      defaultBrokerId: serverConfig.defaultBrokerId,
+      liveExecutionLockedPhase15: true,
+      brokers: brokerRegistry.listAdapters(),
+    },
+  });
+});
+
+brokerRouter.get('/status', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const status = await upstoxBrokerAdapter.getStatus();
+    const adapter = pickBroker(req);
+    const status = await adapter.getStatus();
     res.json({ ok: true, data: status });
   } catch (error) {
     next(error);
   }
 });
 
-brokerRouter.post('/validate-order', (req: Request, res: Response) => {
-  const payload = req.body as BrokerOrderRequest;
-  const validation = upstoxBrokerAdapter.validateOrder(payload);
-  res.json({ ok: validation.valid, data: validation });
-});
-
-brokerRouter.post('/orders', async (req: Request, res: Response, next: NextFunction) => {
+brokerRouter.get('/auth/url', (req: Request, res: Response, next: NextFunction) => {
   try {
-    const payload = req.body as BrokerOrderRequest;
-    const record = await upstoxBrokerAdapter.placeOrder(payload);
-    res.status(201).json({ ok: true, data: record });
+    const adapter = pickBroker(req);
+    const authData = adapter.buildOAuthLoginUrl();
+    res.json({ ok: true, data: authData });
   } catch (error) {
     next(error);
   }
 });
 
-brokerRouter.get('/orders', async (_req: Request, res: Response, next: NextFunction) => {
+/**
+ * Protected OAuth2 Callback Endpoint (Upstox & FYERS).
+ * Validates one-time CSRF state token, exchanges auth code strictly server-side,
+ * stores access token strictly in server memory, and redirects to frontend with ZERO token in URL.
+ */
+brokerRouter.get('/auth/callback', async (req: Request, res: Response) => {
+  const code = String(req.query.code || req.query.auth_code || '').trim();
+  const state = String(req.query.state || '').trim();
+  const brokerHint = state.startsWith('fyers_') ? 'fyers' : 'upstox';
+  const adapter = brokerRegistry.getAdapter(brokerHint);
+
   try {
-    const orders = await upstoxBrokerAdapter.getOrders();
-    res.json({ ok: true, data: orders });
+    await adapter.exchangeOAuthCode(code, state);
+    const redirectTarget = `${serverConfig.frontendAppUrl}/?brokerAuth=connected&broker=${encodeURIComponent(adapter.id)}`;
+    res.redirect(302, redirectTarget);
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : 'OAuth authentication failed';
+    const redirectTarget = `${serverConfig.frontendAppUrl}/?brokerAuth=error&broker=${encodeURIComponent(
+      adapter.id
+    )}&reason=${encodeURIComponent(errMsg.slice(0, 140))}`;
+    res.redirect(302, redirectTarget);
+  }
+});
+
+brokerRouter.post('/auth/logout', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const adapter = pickBroker(req);
+    const result = await adapter.logout();
+    res.json({ ok: true, data: result });
   } catch (error) {
     next(error);
   }
 });
 
-brokerRouter.get('/positions', async (_req: Request, res: Response, next: NextFunction) => {
+brokerRouter.get('/profile', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const positions = await upstoxBrokerAdapter.getPositions();
+    const adapter = pickBroker(req);
+    const profile = await adapter.getProfile();
+    res.json({ ok: true, data: profile });
+  } catch (error) {
+    next(error);
+  }
+});
+
+brokerRouter.get('/funds', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const adapter = pickBroker(req);
+    const funds = await adapter.getFunds();
+    res.json({ ok: true, data: funds });
+  } catch (error) {
+    next(error);
+  }
+});
+
+brokerRouter.get('/positions', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const adapter = pickBroker(req);
+    const positions = await adapter.getPositions();
     res.json({ ok: true, data: positions });
   } catch (error) {
     next(error);
   }
 });
 
-brokerRouter.post('/reconcile', async (_req: Request, res: Response, next: NextFunction) => {
+brokerRouter.get('/holdings', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const [status, orders, positions] = await Promise.all([
-      upstoxBrokerAdapter.getStatus(),
-      upstoxBrokerAdapter.getOrders(),
-      upstoxBrokerAdapter.getPositions(),
+    const adapter = pickBroker(req);
+    const holdings = await adapter.getHoldings();
+    res.json({ ok: true, data: holdings });
+  } catch (error) {
+    next(error);
+  }
+});
+
+brokerRouter.get('/orders', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const adapter = pickBroker(req);
+    const orders = await adapter.getOrders();
+    res.json({ ok: true, data: orders });
+  } catch (error) {
+    next(error);
+  }
+});
+
+brokerRouter.get('/trades', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const adapter = pickBroker(req);
+    const trades = await adapter.getTrades();
+    res.json({ ok: true, data: trades });
+  } catch (error) {
+    next(error);
+  }
+});
+
+brokerRouter.get('/ws-authorize', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const adapter = pickBroker(req);
+    const wsAuth = await adapter.authorizeMarketDataWebSocket();
+    res.json({ ok: wsAuth.available, data: wsAuth });
+  } catch (error) {
+    next(error);
+  }
+});
+
+brokerRouter.post('/validate-order', (req: Request, res: Response) => {
+  const adapter = pickBroker(req);
+  const payload = req.body as BrokerOrderRequest;
+  const validation = adapter.validateOrder(payload);
+  res.json({ ok: validation.valid, data: validation });
+});
+
+brokerRouter.get('/order-machine', (req: Request, res: Response) => {
+  const adapter = pickBroker(req);
+  res.json({
+    ok: true,
+    data: {
+      brokerId: adapter.id,
+      uncertainCount: brokerOrderStateMachine.getUncertainEntries(adapter.id).length,
+      entries: brokerOrderStateMachine.listEntries(adapter.id),
+    },
+  });
+});
+
+brokerRouter.post('/orders', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const adapter = pickBroker(req);
+    const payload = req.body as BrokerOrderRequest;
+    const record = await adapter.placeOrder(payload);
+    res.status(201).json({ ok: true, data: record });
+  } catch (error) {
+    next(error);
+  }
+});
+
+brokerRouter.post('/reconcile', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const adapter = pickBroker(req);
+    const [status, profile, funds, orders, trades, positions, holdings] = await Promise.all([
+      adapter.getStatus(),
+      adapter.getProfile().catch(() => null),
+      adapter.getFunds().catch(() => null),
+      adapter.getOrders().catch(() => []),
+      adapter.getTrades().catch(() => []),
+      adapter.getPositions().catch(() => []),
+      adapter.getHoldings().catch(() => []),
     ]);
+
+    const machineReconcile = brokerOrderStateMachine.reconcileWithBrokerOrders(adapter.id, orders);
+
     res.json({
       ok: true,
       data: {
         status,
+        profile,
+        funds,
         orders,
+        trades,
         positions,
+        holdings,
+        orderMachineReconciled: machineReconcile.reconciledCount,
+        uncertainOrderCount: machineReconcile.stillUncertainCount,
         reconciledAt: new Date().toISOString(),
       },
     });
@@ -68,9 +211,10 @@ brokerRouter.post('/reconcile', async (_req: Request, res: Response, next: NextF
   }
 });
 
-brokerRouter.post('/emergency-cancel', async (_req: Request, res: Response, next: NextFunction) => {
+brokerRouter.post('/emergency-cancel', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const result = await upstoxBrokerAdapter.emergencyCancelAll();
+    const adapter = pickBroker(req);
+    const result = await adapter.emergencyCancelAll();
     res.json({ ok: true, data: result });
   } catch (error) {
     next(error);

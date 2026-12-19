@@ -212,10 +212,15 @@ export interface BrokerConnectionStatus {
   brokerId: string;
   brokerName: string;
   credentialsConfigured: boolean;
+  oauthConfigured?: boolean;
+  tokenSource?: 'OAUTH_SESSION' | 'ENV_TOKEN' | 'NONE';
   liveTradingFlagEnabled: boolean;
+  liveExecutionLockedPhase15?: boolean;
   connected: boolean;
   authorizedForLiveOrders: boolean;
   autoTradingEnabled: boolean;
+  consecutiveFailures?: number;
+  lastAuthenticatedAt?: string | null;
   lastCheckedAt: string;
   message: string;
 }

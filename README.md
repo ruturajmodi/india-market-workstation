@@ -1,29 +1,31 @@
-# India Market Intelligence & Trading Workstation (`v1.5.0` — Phase 14 Complete)
+# India Market Intelligence & Trading Workstation (`v1.6.0` — Phase 15 Complete)
 
-Personal-use, responsive, installable **PWA** and modular full-stack Indian stock market intelligence, F&O option chain, realistic paper trading, **Combined Portfolio Backtesting**, and **Centralised Multi-Strategy Automated Trading Workstation**.
+Personal-use, responsive, installable **PWA** and modular full-stack Indian stock market intelligence, F&O option chain, realistic paper trading, Combined Portfolio Backtesting, and **Centralised Multi-Strategy Automated Trading Workstation**.
 
-> **Current Status:** **Phases 0–14 Complete** (Combined Central-Controller Portfolio Backtesting simulating the 1-Position WAIT Rule, Daily Trade Cap, Capital Constraints, Priority Ranking, Expiry, Gaps & Costs; 13-Metric & 7-Filter Performance Analytics; and 7-Pillar Informational Paper-to-Live Readiness).
-> Phases 15–17 proceed sequentially upon approval.
+> **Current Status:** **Phases 0–15 Complete** (Secure Server-Side Broker API Integration for Official Upstox v2/v3 + Extensible FYERS v3 Adapter, CSRF-Protected OAuth Callback & Secure Logout, Account/Funds/Positions/Holdings/Order Book/Trade Book, WebSocket Feed Authorization & Reconnection, Order State Machine, Idempotency & Timeout Reconciliation — with Live Order Execution kept safely disabled during Phase 15).
+> Phases 16–17 proceed sequentially upon approval.
 
 ---
 
-## What Was Added in Phase 14
+## What Was Added in Phase 15
 
-- **Combined Portfolio Backtest Engine (`PortfolioBacktestEngine.ts`):**
-  - Walks chronologically across a synchronized multi-symbol, multi-strategy timeline to simulate which signals would **actually** execute under limited capital, the **1-simultaneous-position WAIT rule**, **3-entry IST daily limit**, **daily/weekly loss circuit breakers**, **priority queue ranking**, **signal expiry**, **entry deviation & gap-past-SL rejection**, **TP1/TP2/TP3 partial exits**, **trailing stops**, **gap-through SL fills**, **session-end exit (`15:15` IST)**, **Bid/Ask spread**, **adverse slippage**, and **NSE statutory charges**.
-  - Never backtests strategies independently and adds their profits; enforces zero look-ahead bias (signals evaluated strictly on bar `t` close execute on bar `>= t + 1` open).
-- **13-Metric & 7-Filter Historical + Forward Analytics (`StrategyPerformancePanel.tsx`):**
-  - Computes Total Trades, Wins/Losses, Win Rate, Gross Profit/Loss, Net Profit, Avg Profit/Loss, Profit Factor, Max Drawdown, Expectancy, Avg Achieved R:R, **Max Consecutive Wins & Losses**, **Average Holding Duration (minutes & bars)**, and **Brokerage & Slippage Impact** (separately & % drag).
-  - Filters both Combined Portfolio Backtest and Forward Paper Trade Journal across **Strategy, Instrument, Timeframe, Date Range, Long/Short Direction, IST Trading Session, and Market Condition** (`Trending`, `Range-Bound`, `High Volatility`).
-  - Persists saved portfolio backtest runs in IndexedDB (`portfolioBacktestRuns`, schema `v11`) with full JSON backup support.
-- **7-Pillar Informational Paper-to-Live Readiness (`PaperToLiveReadinessPanel.tsx`):**
-  - Evaluates Adequate Trade Sample, Forward-Testing Duration, Net Expectancy After Costs, Drawdown Control, Execution Reliability, Strategy Consistency, and Risk-Control Integrity — strictly informational only, with live automation remaining locked until Phase 16.
+- **Broker-Independent Multi-Broker Architecture (`BrokerInterface.ts`, `BrokerRegistry.ts`, `UpstoxBrokerAdapter.ts`, `FyersBrokerAdapter.ts`):**
+  - Full official **Upstox v2/v3** integration plus extensible **FYERS API v3** adapter selectable cleanly via `?broker=upstox|fyers`.
+  - **CSRF-Protected OAuth2 Flow & Secure Logout (`BrokerTokenStore.ts`):** Generates cryptographically random one-time OAuth `state` tokens (10m TTL), exchanges authorization codes strictly server-side, stores tokens in backend memory only (never sent to browser, never logged, never committed to GitHub), and revokes sessions via Upstox `DELETE /v2/logout` on logout.
+  - **Full Read-Only Broker Telemetry:** Account Profile, Funds & Margin, Short-Term Positions, Long-Term Holdings, Order Book, Trade Book, and official Upstox v3 WebSocket Market Data Feed authorization (`/v3/feed/market-data-feed/authorize`).
+  - **Instrument & F&O Lot-Size Validation:** Verifies official instrument keys, ₹0.05 tick alignment, and exact NSE/BSE F&O lot multiples.
+- **Order State Machine, Idempotency & Timeout Reconciliation (`BrokerOrderStateMachine.ts`, `BrokerOrderManager.ts`):**
+  - Enforces unique `clientOrderId` idempotency, 15s duplicate-signature blocking, and explicit state transitions (`NEW → VALIDATED → SUBMITTED → OPEN / PARTIALLY_FILLED / COMPLETE / CANCELLED / REJECTED / TIMEOUT_UNCERTAIN`).
+  - **Timeout Safety:** Timed-out orders transition to `TIMEOUT_UNCERTAIN` and lock `ExecutionLockManager`, blocking all retries until broker order-book reconciliation confirms whether the order landed.
+  - **Central Controller Governance:** Direct strategy calls without a `CentralExecutionController` lock token are rejected (`DIRECT_STRATEGY_CALL_BLOCKED`); actual live order execution remains strictly locked during Phase 15.
+- **Reconnectable WebSocket Market Data Manager (`MarketWebSocketClient.ts`) & Phase 15 Broker Console (`LiveBrokerPanel.tsx`):**
+  - Authorizes one-time WSS streams server-side with automatic exponential-backoff connection recovery (`1s → 2s → 4s → 8s → 16s`) and clean teardown on logout.
 
 ---
 
 ## Updating Your Repository via GitHub Desktop
 
-1. Extract `india-market-workstation-phase14.zip`.
+1. Extract `india-market-workstation-phase15.zip`.
 2. Copy all files from the extracted `india-market-workstation` folder into your local GitHub Desktop repository folder (replace existing files).
-3. Commit with summary `Phase 14: Combined Portfolio Backtesting, Analytics & Live Readiness` → **Commit to main** → **Push origin**.
+3. Commit with summary `Phase 15: Secure Broker API Integration (Upstox + FYERS Extensible)` → **Commit to main** → **Push origin**.
 4. Wait ~2 minutes for GitHub Actions (`Typecheck & Build Backend`, `Typecheck, Test & Build Frontend PWA`, and `Deploy to GitHub Pages`) to turn green.

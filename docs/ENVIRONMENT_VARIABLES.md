@@ -35,6 +35,11 @@
 | `TELEGRAM_BOT_TOKEN` | *(empty)* | Telegram Alerts | Bot token from `@BotFather` (strictly server-side). |
 | `TELEGRAM_CHAT_ID` | *(empty)* | Telegram Alerts | Target Telegram chat/user ID. |
 | `CUSTOM_WEBHOOK_URL` | *(empty)* | Webhook Alerts | Discord / ntfy / custom JSON webhook endpoint. |
+| `FRONTEND_APP_URL` | `http://localhost:5173` | OAuth callback redirect | Safe frontend redirect target after `/api/broker/auth/callback` (zero tokens in URL). |
+| `DEFAULT_BROKER_ID` | `upstox` | Multi-broker registry | Active default broker adapter (`upstox` or `fyers`). |
+| `BROKER_ORDER_TIMEOUT_MS` | `8000` | Broker HTTP timeout | Timeout threshold before marking uncertain orders `TIMEOUT_UNCERTAIN`. |
+| `FYERS_APP_ID` / `FYERS_SECRET_ID` | *(empty)* | FYERS API v3 (extensible) | Server-side FYERS OAuth credentials (never expose to frontend). |
+| `FYERS_REDIRECT_URI` / `FYERS_ACCESS_TOKEN` | *(empty)* | FYERS API v3 | OAuth callback URI & optional session token. |
 | `ENABLE_LIVE_TRADING` | `false` | Live Broker Orders | **Keep `false` unless explicitly authorizing real-money Upstox order routing.** |
 
 ---
