@@ -1,5 +1,5 @@
 import { APP_CONFIG, DEFAULT_INDICATOR_SETTINGS, DEFAULT_TOP_MOVER_PANELS } from '../../config/appConfig';
-import { DEFAULT_AUTO_CAPITAL_CONFIG, DEFAULT_AUTO_STRATEGIES, DEFAULT_PAPER_SIMULATION_CONFIG, DEFAULT_PRIORITY_WEIGHTS } from '../../config/autoTradingConfig';
+import { DEFAULT_AUTO_CAPITAL_CONFIG, DEFAULT_AUTO_STRATEGIES, DEFAULT_LIVE_MODE_CONFIG, DEFAULT_PAPER_SIMULATION_CONFIG, DEFAULT_PRIORITY_WEIGHTS } from '../../config/autoTradingConfig';
 import { DEFAULT_SIGNAL_ENGINE_CONFIG } from '../../config/strategyLibrary';
 import {
   DEFAULT_AUTO_PAPER_RULES,
@@ -34,6 +34,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   autoTradingEnabled: false,
   autoCapitalConfig: { ...DEFAULT_AUTO_CAPITAL_CONFIG, priorityWeights: { ...DEFAULT_PRIORITY_WEIGHTS }, restrictedInstruments: [] },
   paperSimConfig: { ...DEFAULT_PAPER_SIMULATION_CONFIG },
+  liveModeConfig: { ...DEFAULT_LIVE_MODE_CONFIG, complianceChecklist: { ...DEFAULT_LIVE_MODE_CONFIG.complianceChecklist } },
   autoStrategies: DEFAULT_AUTO_STRATEGIES.map((s) => ({ ...s, entryConditions: { ...s.entryConditions }, confirmationConditions: { ...s.confirmationConditions }, targets: { ...s.targets }, sessionRestriction: { ...s.sessionRestriction }, independentRisk: { ...s.independentRisk }, customSymbols: [...s.customSymbols] })),
   notificationPrefs: {
     inAppEnabled: true,
@@ -116,6 +117,14 @@ export const localStorageService = {
         ...current.paperSimConfig,
         ...(next.paperSimConfig || {}),
       },
+      liveModeConfig: {
+        ...current.liveModeConfig,
+        ...(next.liveModeConfig || {}),
+        complianceChecklist: {
+          ...current.liveModeConfig.complianceChecklist,
+          ...(next.liveModeConfig?.complianceChecklist || {}),
+        },
+      },
       notificationPrefs: {
           ...DEFAULT_PREFERENCES.notificationPrefs,
           ...(parsed.notificationPrefs || {}),
@@ -164,6 +173,14 @@ export const localStorageService = {
       paperSimConfig: {
         ...current.paperSimConfig,
         ...(next.paperSimConfig || {}),
+      },
+      liveModeConfig: {
+        ...current.liveModeConfig,
+        ...(next.liveModeConfig || {}),
+        complianceChecklist: {
+          ...current.liveModeConfig.complianceChecklist,
+          ...(next.liveModeConfig?.complianceChecklist || {}),
+        },
       },
       notificationPrefs: {
         ...current.notificationPrefs,

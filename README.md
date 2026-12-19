@@ -1,31 +1,29 @@
-# India Market Intelligence & Trading Workstation (`v1.6.0` — Phase 15 Complete)
+# India Market Intelligence & Trading Workstation (`v1.7.0` — Phase 16 Complete)
 
-Personal-use, responsive, installable **PWA** and modular full-stack Indian stock market intelligence, F&O option chain, realistic paper trading, Combined Portfolio Backtesting, and **Centralised Multi-Strategy Automated Trading Workstation**.
+Personal-use, responsive, installable **PWA** and modular full-stack Indian stock market intelligence, F&O option chain, realistic paper trading, Combined Portfolio Backtesting, secure multi-broker API integration, and **Controlled Live Trading Preparation**.
 
-> **Current Status:** **Phases 0–15 Complete** (Secure Server-Side Broker API Integration for Official Upstox v2/v3 + Extensible FYERS v3 Adapter, CSRF-Protected OAuth Callback & Secure Logout, Account/Funds/Positions/Holdings/Order Book/Trade Book, WebSocket Feed Authorization & Reconnection, Order State Machine, Idempotency & Timeout Reconciliation — with Live Order Execution kept safely disabled during Phase 15).
-> Phases 16–17 proceed sequentially upon approval.
+> **Current Status:** **Phases 0–16 Complete** (Separate Controlled Live Trading Environment — Disabled by Default — with Explicit User Activation, Broker Account Confirmation, 5-Point SEBI/Exchange & Broker Compliance Checklist, 12-Point Mandatory Live Pre-Entry Validation, Partial-Fill / Timeout / Restart / Mismatch Safety Handling, Emergency Stop-All-New-Orders & Manual Live Square-Off).
+> Only **Phase 17 (Final Integration, 16 Critical Test Scenarios & Deployment Sign-Off)** remains.
 
 ---
 
-## What Was Added in Phase 15
+## What Was Added in Phase 16
 
-- **Broker-Independent Multi-Broker Architecture (`BrokerInterface.ts`, `BrokerRegistry.ts`, `UpstoxBrokerAdapter.ts`, `FyersBrokerAdapter.ts`):**
-  - Full official **Upstox v2/v3** integration plus extensible **FYERS API v3** adapter selectable cleanly via `?broker=upstox|fyers`.
-  - **CSRF-Protected OAuth2 Flow & Secure Logout (`BrokerTokenStore.ts`):** Generates cryptographically random one-time OAuth `state` tokens (10m TTL), exchanges authorization codes strictly server-side, stores tokens in backend memory only (never sent to browser, never logged, never committed to GitHub), and revokes sessions via Upstox `DELETE /v2/logout` on logout.
-  - **Full Read-Only Broker Telemetry:** Account Profile, Funds & Margin, Short-Term Positions, Long-Term Holdings, Order Book, Trade Book, and official Upstox v3 WebSocket Market Data Feed authorization (`/v3/feed/market-data-feed/authorize`).
-  - **Instrument & F&O Lot-Size Validation:** Verifies official instrument keys, ₹0.05 tick alignment, and exact NSE/BSE F&O lot multiples.
-- **Order State Machine, Idempotency & Timeout Reconciliation (`BrokerOrderStateMachine.ts`, `BrokerOrderManager.ts`):**
-  - Enforces unique `clientOrderId` idempotency, 15s duplicate-signature blocking, and explicit state transitions (`NEW → VALIDATED → SUBMITTED → OPEN / PARTIALLY_FILLED / COMPLETE / CANCELLED / REJECTED / TIMEOUT_UNCERTAIN`).
-  - **Timeout Safety:** Timed-out orders transition to `TIMEOUT_UNCERTAIN` and lock `ExecutionLockManager`, blocking all retries until broker order-book reconciliation confirms whether the order landed.
-  - **Central Controller Governance:** Direct strategy calls without a `CentralExecutionController` lock token are rejected (`DIRECT_STRATEGY_CALL_BLOCKED`); actual live order execution remains strictly locked during Phase 15.
-- **Reconnectable WebSocket Market Data Manager (`MarketWebSocketClient.ts`) & Phase 15 Broker Console (`LiveBrokerPanel.tsx`):**
-  - Authorizes one-time WSS streams server-side with automatic exponential-backoff connection recovery (`1s → 2s → 4s → 8s → 16s`) and clean teardown on logout.
+- **Separate Controlled Live Trading Environment (`ControlledLivePanel.tsx`, `DEFAULT_LIVE_MODE_CONFIG`):**
+  - Strictly **disabled by default (`enabled: false`)** — requires explicit activation (`ENABLE LIVE`), Broker Account User ID confirmation, all 5 SEBI/exchange & broker compliance acknowledgements, and backend `ENABLE_LIVE_TRADING=true`.
+  - Isolated live capital, max allocation %, max risk %, daily/weekly loss limits, **1 simultaneous position (WAIT policy)**, **3 daily completed entries**, **Emergency Stop All New Orders** toggle, **Manual Square-Off** (`POST /api/broker/square-off`), and persistent **Live Execution History** (`liveExecutionLog` in IndexedDB v12).
+- **12-Point Mandatory Live Pre-Entry Validation (`ControlledLiveTradingEngine.ts`):**
+  - Verifies Broker Connection Active, Fresh LIVE Data, Valid Instrument, Open Exchange Session, Valid Unexpired Signal, Freshly Revalidated Priority Queue, Zero Open/Partially-Filled Exposure, Zero Uncertain Pending/Mismatch/Restart Locks, Daily Trade Limit, Broker Margin Sufficiency, Risk & Emergency Stop Limits, and Valid Lot-Size Quantity before every live entry.
+- **Execution Safety & Fault Recovery (`ControlledLiveTradingEngine.ts`, `UpstoxBrokerAdapter.ts`, `FyersBrokerAdapter.ts`):**
+  - **Never assumes API ACK = filled:** Live submissions return `OPEN` / `SUBMITTED` awaiting broker order-book reconciliation.
+  - **Partial Fill Exposure Protection:** Partially filled entries are treated as active exposure blocking new entries until closed and reconciled.
+  - **Restart & Mismatch Protection:** Persists `liveSessionState` checkpoints across browser/PWA restarts (`IndexedDB v12`) and blocks new live entries whenever a restart or broker-position quantity mismatch is detected until reconciled.
 
 ---
 
 ## Updating Your Repository via GitHub Desktop
 
-1. Extract `india-market-workstation-phase15.zip`.
+1. Extract `india-market-workstation-phase16.zip`.
 2. Copy all files from the extracted `india-market-workstation` folder into your local GitHub Desktop repository folder (replace existing files).
-3. Commit with summary `Phase 15: Secure Broker API Integration (Upstox + FYERS Extensible)` → **Commit to main** → **Push origin**.
+3. Commit with summary `Phase 16: Controlled Live Trading Preparation & 12-Point Live Safety` → **Commit to main** → **Push origin**.
 4. Wait ~2 minutes for GitHub Actions (`Typecheck & Build Backend`, `Typecheck, Test & Build Frontend PWA`, and `Deploy to GitHub Pages`) to turn green.

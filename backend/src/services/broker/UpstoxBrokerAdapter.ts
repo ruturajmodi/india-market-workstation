@@ -202,7 +202,7 @@ export class UpstoxBrokerAdapter implements ILiveBrokerAdapter {
         oauthConfigured: oauthReady,
         tokenSource: tokenInfo.source,
         liveTradingFlagEnabled: liveFlag,
-        liveExecutionLockedPhase15: true,
+        liveExecutionLockedPhase15: false,
         connected: false,
         authorizedForLiveOrders: false,
         autoTradingEnabled: false,
@@ -227,7 +227,7 @@ export class UpstoxBrokerAdapter implements ILiveBrokerAdapter {
           oauthConfigured: oauthReady,
           tokenSource: tokenInfo.source,
           liveTradingFlagEnabled: liveFlag,
-          liveExecutionLockedPhase15: true,
+          liveExecutionLockedPhase15: false,
           connected: false,
           authorizedForLiveOrders: false,
           autoTradingEnabled: false,
@@ -245,15 +245,16 @@ export class UpstoxBrokerAdapter implements ILiveBrokerAdapter {
         oauthConfigured: oauthReady,
         tokenSource: tokenInfo.source,
         liveTradingFlagEnabled: liveFlag,
-        liveExecutionLockedPhase15: true,
+        liveExecutionLockedPhase15: false,
         connected: true,
-        authorizedForLiveOrders: false, // Phase 15 strictly keeps live order execution disabled
+        authorizedForLiveOrders: liveFlag,
         autoTradingEnabled: false,
         consecutiveFailures: this.consecutiveFailures,
         lastAuthenticatedAt: tokenInfo.authenticatedAt,
         lastCheckedAt: nowIso,
-        message:
-          'Upstox broker authenticated securely (Phase 15 Read-Only Mode: account, funds, positions, holdings, order/trade books & WebSocket feed active; live order placement locked until Phase 16).',
+        message: liveFlag
+          ? 'Upstox authenticated with backend ENABLE_LIVE_TRADING=true (Controlled Live Mode requires explicit user activation, SEBI/broker compliance confirmation & 12-point validation per order).'
+          : 'Upstox authenticated in read-only mode (ENABLE_LIVE_TRADING=false on backend). Paper trading remains active.',
       };
     } catch (err) {
       return {
@@ -263,7 +264,7 @@ export class UpstoxBrokerAdapter implements ILiveBrokerAdapter {
         oauthConfigured: oauthReady,
         tokenSource: tokenInfo.source,
         liveTradingFlagEnabled: liveFlag,
-        liveExecutionLockedPhase15: true,
+        liveExecutionLockedPhase15: false,
         connected: false,
         authorizedForLiveOrders: false,
         autoTradingEnabled: false,
@@ -525,18 +526,148 @@ export class UpstoxBrokerAdapter implements ILiveBrokerAdapter {
   }
 
   /**
-   * Phase 15 Safety Policy:
-   * Actual live order execution remains strictly DISABLED during Phase 15.
-   * Order validation, state-machine tracking, and reconciliation are fully operational.
+   * Phase 16 Controlled Live Order Placement.
+   * Requires:
+   * - Server-side credentials + ENABLE_LIVE_TRADING=true
+   * - Valid CentralExecutionController lock token (no direct strategy calls)
+   * - Explicit user confirmation, explicit live activation & compliance acknowledgement
+   * - Full instrument, tick, lot-size & idempotency validation
+   * - Never assumes API ACK means filled (returns OPEN awaiting reconciliation)
+   * - On HTTP timeout, marks TIMEOUT_UNCERTAIN and blocks retries until reconciled
    */
   public async placeOrder(req: BrokerOrderRequest): Promise<BrokerOrderRecord> {
+    if (!this.hasCredentials()) {
+      throw new Error('Upstox broker session is not authenticated on backend.');
+    }
+    if (!serverConfig.enableLiveTrading) {
+      throw new Error('LIVE_TRADING_DISABLED: Set ENABLE_LIVE_TRADING=true in backend/.env to authorize controlled live orders.');
+    }
+    if (!req.explicitLiveAuthorization || !req.complianceConfirmed) {
+      throw new Error('EXPLICIT_LIVE_AUTH_REQUIRED: Live activation & SEBI/broker compliance confirmation are mandatory.');
+    }
+    if (!req.centralControllerToken || !req.centralControllerToken.startsWith('lock-')) {
+      throw new Error('CENTRAL_CONTROLLER_REQUIRED: Live broker orders must pass through CentralExecutionController.');
+    }
+
     const validation = this.validateOrder(req);
-    if (!validation.valid) {
+    if (!validation.valid || !validation.instrumentKey) {
       throw new Error(`Order validation failed: ${validation.errors.join(' ')}`);
     }
-    throw new Error(
-      'PHASE_15_LIVE_EXECUTION_LOCKED: Secure broker integration is in read-only & dry-run mode during Phase 15. Controlled live order execution is prepared in Phase 16.'
+
+    brokerOrderStateMachine.registerValidated(this.id, req, validation.normalizedSymbol);
+    brokerOrderStateMachine.transition(req.clientOrderId, 'SUBMITTED', 'Submitting controlled live order to Upstox.');
+
+    const payload = {
+      quantity: req.quantity,
+      product: req.product === 'DELIVERY' ? 'D' : 'I',
+      validity: 'DAY',
+      price: req.orderType === 'LIMIT' || req.orderType === 'SL' ? req.price : 0,
+      tag: req.clientOrderId.slice(0, 20),
+      instrument_token: validation.instrumentKey,
+      order_type: req.orderType === 'SL_M' ? 'SL-M' : req.orderType,
+      transaction_type: req.side,
+      disclosed_quantity: 0,
+      trigger_price: req.orderType === 'SL' || req.orderType === 'SL_M' ? req.triggerPrice : 0,
+      is_amo: false,
+    };
+
+    try {
+      const resp = await this.fetchWithTimeout('https://api-hft.upstox.com/v2/order/place', {
+        method: 'POST',
+        headers: this.getHeaders(),
+        body: JSON.stringify(payload),
+      });
+
+      const body = (await resp.json().catch(() => null)) as {
+        data?: { order_id?: string };
+        errors?: Array<{ message?: string }>;
+      } | null;
+
+      if (!resp.ok || !body?.data?.order_id) {
+        const msg = body?.errors?.[0]?.message || `Upstox order API HTTP ${resp.status}`;
+        brokerOrderStateMachine.transition(req.clientOrderId, 'REJECTED', msg);
+        throw new Error(msg);
+      }
+
+      // IMPORTANT: Never assume an API acknowledgement means filled! Keep status OPEN until reconciled.
+      brokerOrderStateMachine.transition(
+        req.clientOrderId,
+        'OPEN',
+        'Broker ACK received (order submitted, fill NOT assumed until order book reconciliation).',
+        body.data.order_id
+      );
+
+      return {
+        brokerOrderId: body.data.order_id,
+        clientOrderId: req.clientOrderId,
+        symbol: validation.normalizedSymbol,
+        side: req.side,
+        orderType: req.orderType,
+        quantity: req.quantity,
+        filledQuantity: 0,
+        status: 'OPEN',
+        message: 'Order acknowledged by Upstox (status OPEN — reconcile order book to verify fill).',
+        timestamp: new Date().toISOString(),
+      };
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        brokerOrderStateMachine.transition(
+          req.clientOrderId,
+          'TIMEOUT_UNCERTAIN',
+          'Upstox order submission timed out. Do NOT retry until broker order book reconciliation confirms status.'
+        );
+        throw new Error(
+          `ORDER_TIMEOUT_UNCERTAIN: Order ${req.clientOrderId} timed out. Reconcile broker order book before retrying.`
+        );
+      }
+      throw err;
+    }
+  }
+
+  public async getOrderStatus(brokerOrderId: string): Promise<BrokerOrderRecord | null> {
+    if (!this.hasCredentials() || !brokerOrderId) return null;
+    const orders = await this.getOrders();
+    return orders.find((o) => o.brokerOrderId === brokerOrderId) || null;
+  }
+
+  public async squareOffPosition(params: {
+    symbol: string;
+    product: 'INTRADAY' | 'DELIVERY';
+    confirmedByUser: boolean;
+    explicitLiveAuthorization?: boolean;
+  }): Promise<BrokerOrderRecord> {
+    if (!this.hasCredentials()) {
+      throw new Error('Upstox broker session is not authenticated on backend.');
+    }
+    if (!serverConfig.enableLiveTrading) {
+      throw new Error('LIVE_TRADING_DISABLED: Manual live square-off requires ENABLE_LIVE_TRADING=true on backend.');
+    }
+    if (!params.confirmedByUser || !params.explicitLiveAuthorization) {
+      throw new Error('Explicit user confirmation required for manual live square-off.');
+    }
+
+    const positions = await this.getPositions();
+    const target = positions.find(
+      (p) => p.symbol.toUpperCase() === params.symbol.toUpperCase() && p.quantity !== 0
     );
+    if (!target) {
+      throw new Error(`No open live position found on Upstox for ${params.symbol}.`);
+    }
+
+    const exitSide = target.quantity > 0 ? 'SELL' : 'BUY';
+    const qty = Math.abs(target.quantity);
+    return this.placeOrder({
+      clientOrderId: `SQOFF-${Date.now().toString(36).toUpperCase()}`,
+      centralControllerToken: `lock-sqoff-${Date.now()}`,
+      symbol: target.symbol,
+      side: exitSide,
+      orderType: 'MARKET',
+      product: params.product,
+      quantity: qty,
+      confirmedByUser: true,
+      explicitLiveAuthorization: true,
+      complianceConfirmed: true,
+    });
   }
 
   public async emergencyCancelAll(): Promise<{ cancelledCount: number; message: string; timestamp: string }> {

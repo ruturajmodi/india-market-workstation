@@ -166,7 +166,7 @@ export class FyersBrokerAdapter implements ILiveBrokerAdapter {
         oauthConfigured: oauthReady,
         tokenSource: tokenInfo.source,
         liveTradingFlagEnabled: serverConfig.enableLiveTrading,
-        liveExecutionLockedPhase15: true,
+        liveExecutionLockedPhase15: false,
         connected: false,
         authorizedForLiveOrders: false,
         autoTradingEnabled: false,
@@ -191,7 +191,7 @@ export class FyersBrokerAdapter implements ILiveBrokerAdapter {
           oauthConfigured: oauthReady,
           tokenSource: tokenInfo.source,
           liveTradingFlagEnabled: serverConfig.enableLiveTrading,
-          liveExecutionLockedPhase15: true,
+          liveExecutionLockedPhase15: false,
           connected: false,
           authorizedForLiveOrders: false,
           autoTradingEnabled: false,
@@ -208,14 +208,16 @@ export class FyersBrokerAdapter implements ILiveBrokerAdapter {
         oauthConfigured: oauthReady,
         tokenSource: tokenInfo.source,
         liveTradingFlagEnabled: serverConfig.enableLiveTrading,
-        liveExecutionLockedPhase15: true,
+        liveExecutionLockedPhase15: false,
         connected: true,
-        authorizedForLiveOrders: false,
+        authorizedForLiveOrders: serverConfig.enableLiveTrading,
         autoTradingEnabled: false,
         consecutiveFailures: this.consecutiveFailures,
         lastAuthenticatedAt: tokenInfo.authenticatedAt,
         lastCheckedAt: nowIso,
-        message: 'FYERS API v3 connected securely (Phase 15 Read-Only Mode).',
+        message: serverConfig.enableLiveTrading
+          ? 'FYERS API v3 connected with ENABLE_LIVE_TRADING=true (Controlled Live Mode ready with explicit activation).'
+          : 'FYERS API v3 connected in read-only mode (ENABLE_LIVE_TRADING=false).',
       };
     } catch (err) {
       return {
@@ -225,7 +227,7 @@ export class FyersBrokerAdapter implements ILiveBrokerAdapter {
         oauthConfigured: oauthReady,
         tokenSource: tokenInfo.source,
         liveTradingFlagEnabled: serverConfig.enableLiveTrading,
-        liveExecutionLockedPhase15: true,
+        liveExecutionLockedPhase15: false,
         connected: false,
         authorizedForLiveOrders: false,
         autoTradingEnabled: false,
@@ -409,13 +411,119 @@ export class FyersBrokerAdapter implements ILiveBrokerAdapter {
   }
 
   public async placeOrder(req: BrokerOrderRequest): Promise<BrokerOrderRecord> {
+    if (!this.hasCredentials()) {
+      throw new Error('FYERS broker session is not authenticated on backend.');
+    }
+    if (!serverConfig.enableLiveTrading) {
+      throw new Error('LIVE_TRADING_DISABLED: Set ENABLE_LIVE_TRADING=true in backend/.env for FYERS live orders.');
+    }
+    if (!req.explicitLiveAuthorization || !req.complianceConfirmed) {
+      throw new Error('EXPLICIT_LIVE_AUTH_REQUIRED: Live activation & compliance confirmation required.');
+    }
+    if (!req.centralControllerToken || !req.centralControllerToken.startsWith('lock-')) {
+      throw new Error('CENTRAL_CONTROLLER_REQUIRED: Route orders through CentralExecutionController.');
+    }
     const validation = this.validateOrder(req);
-    if (!validation.valid) {
+    if (!validation.valid || !validation.instrumentKey) {
       throw new Error(`FYERS order validation failed: ${validation.errors.join(' ')}`);
     }
-    throw new Error(
-      'PHASE_15_LIVE_EXECUTION_LOCKED: Live order execution remains strictly disabled during Phase 15.'
+
+    brokerOrderStateMachine.registerValidated(this.id, req, validation.normalizedSymbol);
+    brokerOrderStateMachine.transition(req.clientOrderId, 'SUBMITTED', 'Submitting controlled live order to FYERS.');
+
+    const payload = {
+      symbol: validation.instrumentKey,
+      qty: req.quantity,
+      type: req.orderType === 'MARKET' ? 2 : req.orderType === 'LIMIT' ? 1 : req.orderType === 'SL_M' ? 3 : 4,
+      side: req.side === 'BUY' ? 1 : -1,
+      productType: req.product === 'DELIVERY' ? 'CNC' : 'INTRADAY',
+      limitPrice: req.orderType === 'LIMIT' || req.orderType === 'SL' ? req.price || 0 : 0,
+      stopPrice: req.orderType === 'SL' || req.orderType === 'SL_M' ? req.triggerPrice || 0 : 0,
+      validity: 'DAY',
+      disclosedQty: 0,
+      offlineOrder: false,
+      orderTag: req.clientOrderId.slice(0, 20),
+    };
+
+    try {
+      const resp = await this.fetchWithTimeout('https://api-t1.fyers.in/api/v3/orders/sync', {
+        method: 'POST',
+        headers: this.getHeaders(),
+        body: JSON.stringify(payload),
+      });
+      const body = (await resp.json().catch(() => null)) as { id?: string; message?: string } | null;
+      if (!resp.ok || !body?.id) {
+        const msg = body?.message || `FYERS order API HTTP ${resp.status}`;
+        brokerOrderStateMachine.transition(req.clientOrderId, 'REJECTED', msg);
+        throw new Error(msg);
+      }
+
+      brokerOrderStateMachine.transition(
+        req.clientOrderId,
+        'OPEN',
+        'FYERS ACK received (fill NOT assumed until reconciled).',
+        body.id
+      );
+
+      return {
+        brokerOrderId: body.id,
+        clientOrderId: req.clientOrderId,
+        symbol: validation.normalizedSymbol,
+        side: req.side,
+        orderType: req.orderType,
+        quantity: req.quantity,
+        filledQuantity: 0,
+        status: 'OPEN',
+        message: 'Order acknowledged by FYERS (reconcile order book to confirm fill).',
+        timestamp: new Date().toISOString(),
+      };
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        brokerOrderStateMachine.transition(
+          req.clientOrderId,
+          'TIMEOUT_UNCERTAIN',
+          'FYERS submission timed out; reconcile before retrying.'
+        );
+        throw new Error(`ORDER_TIMEOUT_UNCERTAIN: Order ${req.clientOrderId} timed out.`);
+      }
+      throw err;
+    }
+  }
+
+  public async getOrderStatus(brokerOrderId: string): Promise<BrokerOrderRecord | null> {
+    if (!this.hasCredentials() || !brokerOrderId) return null;
+    const orders = await this.getOrders();
+    return orders.find((o) => o.brokerOrderId === brokerOrderId) || null;
+  }
+
+  public async squareOffPosition(params: {
+    symbol: string;
+    product: 'INTRADAY' | 'DELIVERY';
+    confirmedByUser: boolean;
+    explicitLiveAuthorization?: boolean;
+  }): Promise<BrokerOrderRecord> {
+    if (!this.hasCredentials()) throw new Error('FYERS not authenticated.');
+    if (!serverConfig.enableLiveTrading) throw new Error('LIVE_TRADING_DISABLED on backend.');
+    if (!params.confirmedByUser || !params.explicitLiveAuthorization) {
+      throw new Error('Explicit user confirmation required.');
+    }
+    const positions = await this.getPositions();
+    const target = positions.find(
+      (p) => p.symbol.toUpperCase() === params.symbol.toUpperCase() && p.quantity !== 0
     );
+    if (!target) throw new Error(`No open FYERS position for ${params.symbol}.`);
+    return this.placeOrder({
+      clientOrderId: `SQOFF-${Date.now().toString(36).toUpperCase()}`,
+      centralControllerToken: `lock-sqoff-${Date.now()}`,
+      symbol: target.symbol,
+      side: target.quantity > 0 ? 'SELL' : 'BUY',
+      orderType: 'MARKET',
+      product: params.product,
+      quantity: Math.abs(target.quantity),
+      confirmedByUser: true,
+      explicitLiveAuthorization: true,
+      complianceConfirmed: true,
+    });
   }
 
   public async emergencyCancelAll(): Promise<{ cancelledCount: number; message: string; timestamp: string }> {

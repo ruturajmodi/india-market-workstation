@@ -1,3 +1,4 @@
+import { LiveModeConfig } from '../types/liveTrading';
 import {
   ArchitectureModuleHealth,
   AutoCapitalConfig,
@@ -16,6 +17,36 @@ import {
  * Transparent, configurable 10-factor Signal Priority weights (sum = 100).
  * Designed to avoid double-counting correlated indicators.
  */
+/**
+ * Separate Controlled Live Trading Environment Configuration (Phase 16).
+ * Strictly DISABLED by default (`enabled: false`).
+ * Mirrors Paper defaults: 1 simultaneous position (WAIT policy) & 3 daily completed entries.
+ */
+export const DEFAULT_LIVE_MODE_CONFIG: LiveModeConfig = {
+  enabled: false,
+  brokerId: 'upstox',
+  confirmedAccountUserId: '',
+  confirmedAccountName: '',
+  liveCapital: 20000,
+  maxAllocationPctPerTrade: 50,
+  maxRiskPctPerTrade: 1,
+  maxDailyLossRs: 1000,
+  maxWeeklyLossRs: 2500,
+  maxSimultaneousPositions: 1,
+  maxDailyCompletedEntries: 3,
+  emergencyStopNewOrders: false,
+  allowEntryWithPartialFill: false,
+  activationPhraseConfirmed: false,
+  activatedAt: null,
+  complianceChecklist: {
+    officialBrokerApiVerified: false,
+    sebiAlgoTaggingReviewed: false,
+    staticIpAndHostingVerified: false,
+    orderRateLimitsUnderstood: false,
+    manualKillSwitchAndRiskAccepted: false,
+  },
+};
+
 export const DEFAULT_PAPER_SIMULATION_CONFIG: PaperSimulationConfig = {
   bidAskSpreadBps: 4,
   slippageBps: 5,
@@ -657,8 +688,8 @@ export const CENTRAL_ARCHITECTURE_MODULES: ArchitectureModuleHealth[] = [
   {
     id: 'live-safety-controller',
     name: 'Live Execution Safety Controller',
-    status: 'FOUNDATION_LOCKED',
-    ownerFile: 'services/autoTrading/LiveExecutionSafetyController.ts',
-    role: 'Locks automated execution strictly to PAPER mode until Phase 16 explicit opt-in.',
+    status: 'ACTIVE',
+    ownerFile: 'services/autoTrading/ControlledLiveTradingEngine.ts + LiveExecutionSafetyController.ts',
+    role: 'Separate controlled live mode (disabled by default), 12-point live pre-check, fault recovery & SEBI/broker compliance.',
   },
 ];

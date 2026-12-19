@@ -110,6 +110,8 @@ export interface BrokerOrderRequest {
   stopLoss?: number;
   isFno?: boolean;
   confirmedByUser: boolean;
+  explicitLiveAuthorization?: boolean;
+  complianceConfirmed?: boolean;
 }
 
 export interface BrokerOrderValidation {
@@ -178,5 +180,12 @@ export interface ILiveBrokerAdapter {
   authorizeMarketDataWebSocket(): Promise<BrokerWebsocketFeedAuth>;
   validateOrder(req: BrokerOrderRequest): BrokerOrderValidation;
   placeOrder(req: BrokerOrderRequest): Promise<BrokerOrderRecord>;
+  getOrderStatus(brokerOrderId: string): Promise<BrokerOrderRecord | null>;
+  squareOffPosition(params: {
+    symbol: string;
+    product: BrokerProductType;
+    confirmedByUser: boolean;
+    explicitLiveAuthorization?: boolean;
+  }): Promise<BrokerOrderRecord>;
   emergencyCancelAll(): Promise<{ cancelledCount: number; message: string; timestamp: string }>;
 }

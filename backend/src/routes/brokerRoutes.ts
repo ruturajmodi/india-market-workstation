@@ -16,7 +16,8 @@ brokerRouter.get('/list', (_req: Request, res: Response) => {
     ok: true,
     data: {
       defaultBrokerId: serverConfig.defaultBrokerId,
-      liveExecutionLockedPhase15: true,
+      liveExecutionLockedPhase15: false,
+      liveTradingFlagEnabled: serverConfig.enableLiveTrading,
       brokers: brokerRegistry.listAdapters(),
     },
   });
@@ -206,6 +207,37 @@ brokerRouter.post('/reconcile', async (req: Request, res: Response, next: NextFu
         reconciledAt: new Date().toISOString(),
       },
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+brokerRouter.get('/order-status/:brokerOrderId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const adapter = pickBroker(req);
+    const record = await adapter.getOrderStatus(String(req.params.brokerOrderId || ''));
+    res.json({ ok: Boolean(record), data: record });
+  } catch (error) {
+    next(error);
+  }
+});
+
+brokerRouter.post('/square-off', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const adapter = pickBroker(req);
+    const body = req.body as {
+      symbol?: string;
+      product?: 'INTRADAY' | 'DELIVERY';
+      confirmedByUser?: boolean;
+      explicitLiveAuthorization?: boolean;
+    };
+    const record = await adapter.squareOffPosition({
+      symbol: String(body?.symbol || ''),
+      product: body?.product === 'DELIVERY' ? 'DELIVERY' : 'INTRADAY',
+      confirmedByUser: Boolean(body?.confirmedByUser),
+      explicitLiveAuthorization: Boolean(body?.explicitLiveAuthorization),
+    });
+    res.status(201).json({ ok: true, data: record });
   } catch (error) {
     next(error);
   }

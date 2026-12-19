@@ -20,6 +20,7 @@ import {
   TradeLifecycleTransition,
 } from './autoTrading';
 import { BacktestRunResult } from './backtesting';
+import { LiveExecutionHistoryRecord, LiveModeConfig, LiveRestartCheckpoint } from './liveTrading';
 import { AlertRule, AlertTriggerLog, NotificationPreferences } from './newsAlerts';
 import { OptionChainSourceMode, SavedOptionStrategy } from './options';
 import { SignalEngineConfig, TradingSignal } from './signals';
@@ -57,6 +58,7 @@ export interface UserPreferences {
   autoCapitalConfig: AutoCapitalConfig;
   autoStrategies: AutoStrategyConfig[];
   paperSimConfig: PaperSimulationConfig;
+  liveModeConfig: LiveModeConfig;
   notificationPrefs: NotificationPreferences;
   demoModeEnabled: boolean;
   tradingMode: TradingMode;
@@ -95,5 +97,7 @@ export interface StorageBackupPayload {
     autoDailyStats?: AutoDailySessionCounter[];
     autoLifecycleLog?: TradeLifecycleTransition[];
     portfolioBacktestRuns?: PortfolioBacktestResult[];
+    liveExecutionLog?: LiveExecutionHistoryRecord[];
+    liveSessionState?: LiveRestartCheckpoint[];
   };
 }

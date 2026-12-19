@@ -145,9 +145,10 @@ export function useAutoTrading({
       liveExecutionSafetyController.evaluateExecutionMode(
         preferences.tradingMode,
         preferences.liveBrokerAuthorized,
-        brokerStatus
+        brokerStatus,
+        preferences.liveModeConfig
       ),
-    [preferences.tradingMode, preferences.liveBrokerAuthorized, brokerStatus]
+    [preferences.tradingMode, preferences.liveBrokerAuthorized, brokerStatus, preferences.liveModeConfig]
   );
 
   const openPositions = useMemo(

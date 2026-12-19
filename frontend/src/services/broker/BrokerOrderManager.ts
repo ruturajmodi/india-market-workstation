@@ -38,6 +38,8 @@ export interface BrokerOrderIntent {
   triggerPrice?: number;
   isFno?: boolean;
   confirmedByUser: boolean;
+  explicitLiveAuthorization?: boolean;
+  complianceConfirmed?: boolean;
 }
 
 export interface BrokerOrderSubmissionResult {
@@ -220,14 +222,36 @@ export class BrokerOrderManager {
     this.entries.set(clientOrderId, validatedEntry);
     this.recentSignatures.set(sig, nowMs);
 
-    // 5. PHASE 15 SAFETY LOCK: Keep actual live order execution disabled during Phase 15
+    // 5. PHASE 16 EXPLICIT LIVE AUTHORIZATION GATE:
+    // Remains locked unless explicitLiveAuthorization AND complianceConfirmed are explicitly supplied.
+    if (!intent.explicitLiveAuthorization || !intent.complianceConfirmed) {
+      return {
+        accepted: false,
+        state: 'VALIDATED',
+        entry: validatedEntry,
+        code: 'PHASE_15_LIVE_EXECUTION_LOCKED',
+        message:
+          'Order validated cleanly, but live execution remains disabled without explicit live activation & SEBI/broker compliance confirmation.',
+      };
+    }
+
+    const submittedEntry: BrokerOrderMachineEntry = {
+      ...validatedEntry,
+      state: 'SUBMITTED',
+      attempts: 1,
+      lastMessage:
+        'Submitted via CentralExecutionController (fill NOT assumed until broker order book reconciliation).',
+      updatedAt: new Date().toISOString(),
+    };
+    this.entries.set(clientOrderId, submittedEntry);
+
     return {
-      accepted: false,
-      state: 'VALIDATED',
-      entry: validatedEntry,
-      code: 'PHASE_15_LIVE_EXECUTION_LOCKED',
+      accepted: true,
+      state: 'SUBMITTED',
+      entry: submittedEntry,
+      code: 'SUBMITTED',
       message:
-        'Order passed Central Controller, instrument, lot-size & idempotency validation, but actual live broker execution remains disabled during Phase 15.',
+        'Controlled live order accepted for server submission. Never assume API ACK equals fill — reconcile broker order book.',
     };
   }
 

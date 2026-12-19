@@ -36,7 +36,7 @@ import {
   reconcilePaperBookWithPrices,
   validatePaperOrderRisk,
 } from '../utils/paperTradingEngine';
-import { DEFAULT_AUTO_CAPITAL_CONFIG, DEFAULT_AUTO_STRATEGIES, DEFAULT_PAPER_SIMULATION_CONFIG, DEFAULT_PRIORITY_WEIGHTS } from '../config/autoTradingConfig';
+import { DEFAULT_AUTO_CAPITAL_CONFIG, DEFAULT_AUTO_STRATEGIES, DEFAULT_LIVE_MODE_CONFIG, DEFAULT_PAPER_SIMULATION_CONFIG, DEFAULT_PRIORITY_WEIGHTS } from '../config/autoTradingConfig';
 import {
   DEFAULT_PERFORMANCE_FILTERS,
   DEFAULT_PORTFOLIO_BACKTEST_CONFIG,
@@ -49,7 +49,9 @@ import {
   capitalAllocationManager,
   centralExecutionController,
   computeIstWindowOpeningRange,
+  controlledLiveTradingEngine,
   dailyTradeLimitManager,
+  isLiveComplianceComplete,
   executionLockManager,
   liveExecutionSafetyController,
   multiStrategyEngine,
@@ -1463,5 +1465,278 @@ describe('Phase 15 — Secure Broker Order Management, Idempotency, Timeout Reco
     expect(executionLockManager.getState().uncertainExecutionBlocked).toBe(false);
     expect(brokerOrderManager.listEntries('fyers')[0].state).toBe('COMPLETE');
     expect(brokerOrderManager.listEntries('fyers')[0].brokerOrderId).toBe('FY-998877');
+  });
+});
+describe('Phase 16 — Controlled Live Trading Preparation, 12-Point Live Validation & Execution Safety', () => {
+  const fullCompliance = {
+    officialBrokerApiVerified: true,
+    sebiAlgoTaggingReviewed: true,
+    staticIpAndHostingVerified: true,
+    orderRateLimitsUnderstood: true,
+    manualKillSwitchAndRiskAccepted: true,
+  };
+
+  const activeLiveConfig = {
+    ...DEFAULT_LIVE_MODE_CONFIG,
+    enabled: true,
+    confirmedAccountUserId: 'UP123456',
+    confirmedAccountName: 'Test Trader',
+    liveCapital: 100000,
+    maxAllocationPctPerTrade: 50,
+    maxRiskPctPerTrade: 2,
+    maxDailyLossRs: 3000,
+    maxWeeklyLossRs: 8000,
+    maxSimultaneousPositions: 1,
+    maxDailyCompletedEntries: 3,
+    emergencyStopNewOrders: false,
+    allowEntryWithPartialFill: false,
+    activationPhraseConfirmed: true,
+    activatedAt: '2026-12-18T04:00:00Z',
+    complianceChecklist: fullCompliance,
+  };
+
+  const activeBrokerStatus = {
+    brokerId: 'upstox',
+    brokerName: 'Upstox Official Broker API (v2/v3)',
+    credentialsConfigured: true,
+    liveTradingFlagEnabled: true,
+    connected: true,
+    authorizedForLiveOrders: true,
+    autoTradingEnabled: false,
+    lastCheckedAt: '2026-12-18T05:00:00Z',
+    message: 'Connected',
+  };
+
+  const activeProfile = {
+    brokerId: 'upstox' as const,
+    userId: 'UP123456',
+    userName: 'Test Trader',
+    email: 'trader@example.com',
+    exchanges: ['NSE', 'NFO'],
+    products: ['I', 'D'],
+    orderTypes: ['MARKET', 'LIMIT'],
+    isActive: true,
+    asOf: '2026-12-18T05:00:00Z',
+  };
+
+  const activeFunds = {
+    brokerId: 'upstox' as const,
+    equityAvailableMargin: 80000,
+    equityUsedMargin: 0,
+    equityPayin: 0,
+    commodityAvailableMargin: 0,
+    totalAvailableMargin: 80000,
+    asOf: '2026-12-18T05:00:00Z',
+  };
+
+  it('keeps Live Mode disabled by default and blocks activation without full SEBI/broker compliance', () => {
+    expect(DEFAULT_LIVE_MODE_CONFIG.enabled).toBe(false);
+    expect(isLiveComplianceComplete(DEFAULT_LIVE_MODE_CONFIG)).toBe(false);
+
+    const defCheck = liveExecutionSafetyController.evaluateExecutionMode(
+      'LIVE',
+      true,
+      activeBrokerStatus,
+      DEFAULT_LIVE_MODE_CONFIG
+    );
+    expect(defCheck.effectiveMode).toBe('PAPER');
+    expect(defCheck.liveBlocked).toBe(true);
+
+    // Missing one SEBI compliance item -> still blocked
+    const partialCompliance = liveExecutionSafetyController.evaluateExecutionMode(
+      'LIVE',
+      true,
+      activeBrokerStatus,
+      {
+        ...activeLiveConfig,
+        complianceChecklist: { ...fullCompliance, sebiAlgoTaggingReviewed: false },
+      }
+    );
+    expect(partialCompliance.effectiveMode).toBe('PAPER');
+    expect(partialCompliance.liveBlocked).toBe(true);
+
+    // All explicit conditions satisfied -> LIVE authorized
+    const okLive = liveExecutionSafetyController.evaluateExecutionMode(
+      'LIVE',
+      true,
+      activeBrokerStatus,
+      activeLiveConfig
+    );
+    expect(okLive.effectiveMode).toBe('LIVE');
+    expect(okLive.liveBlocked).toBe(false);
+  });
+
+  it('passes all 12 Mandatory Live Validation checks when conditions are clean and blocks every unsafe fault', () => {
+    const now = new Date('2026-12-18T05:00:00Z'); // 10:30 IST (market open)
+    const openSession = getIndianMarketSession(now);
+    const cleanSafety = controlledLiveTradingEngine.evaluateSafetyStatus({
+      liveConfig: activeLiveConfig,
+      brokerPositions: [],
+      brokerOrders: [],
+      uncertainOrderCount: 0,
+      restartCheckpoint: null,
+      currentBootId: 'boot-1',
+    });
+
+    const baseInput = {
+      liveConfig: activeLiveConfig,
+      brokerStatus: activeBrokerStatus,
+      brokerProfile: activeProfile,
+      brokerFunds: activeFunds,
+      brokerPositions: [],
+      brokerOrders: [],
+      safetyStatus: cleanSafety,
+      sessionInfo: openSession,
+      isOnline: true,
+      symbol: 'RELIANCE',
+      side: 'BUY' as const,
+      quantity: 20,
+      entryPrice: 1300,
+      stopLoss: 1280,
+      isFno: false,
+      dataFreshness: 'LIVE' as const,
+      signalGeneratedAt: new Date(now.getTime() - 60000).toISOString(),
+      queueRevalidatedAt: new Date(now.getTime() - 10000).toISOString(),
+      dailyCompletedLiveEntries: 0,
+      dailyLiveRealizedPnl: 0,
+      weeklyLiveRealizedPnl: 0,
+      now,
+    };
+
+    // 1. Clean 12/12 pass
+    const passRes = controlledLiveTradingEngine.evaluateMandatoryLiveValidation(baseInput);
+    expect(passRes.gates.length).toBe(12);
+    expect(passRes.valid).toBe(true);
+
+    // 2. Non-LIVE data (DEMO / DELAYED) -> fails Gate 2
+    const staleRes = controlledLiveTradingEngine.evaluateMandatoryLiveValidation({
+      ...baseInput,
+      dataFreshness: 'DELAYED',
+    });
+    expect(staleRes.valid).toBe(false);
+    expect(staleRes.gates.find((g) => g.key === 'MARKET_DATA_FRESH')?.passed).toBe(false);
+
+    // 3. Emergency Stop-All-New-Orders active -> fails Gate 11
+    const stopRes = controlledLiveTradingEngine.evaluateMandatoryLiveValidation({
+      ...baseInput,
+      liveConfig: { ...activeLiveConfig, emergencyStopNewOrders: true },
+    });
+    expect(stopRes.valid).toBe(false);
+    expect(stopRes.gates.find((g) => g.key === 'RISK_LIMITS_SATISFIED')?.passed).toBe(false);
+
+    // 4. Daily limit (3/3) exhausted -> fails Gate 9
+    const dailyRes = controlledLiveTradingEngine.evaluateMandatoryLiveValidation({
+      ...baseInput,
+      dailyCompletedLiveEntries: 3,
+    });
+    expect(dailyRes.valid).toBe(false);
+    expect(dailyRes.gates.find((g) => g.key === 'DAILY_TRADE_LIMIT_OK')?.passed).toBe(false);
+
+    // 5. Insufficient broker margin -> fails Gate 10
+    const marginRes = controlledLiveTradingEngine.evaluateMandatoryLiveValidation({
+      ...baseInput,
+      brokerFunds: { ...activeFunds, equityAvailableMargin: 5000 },
+    });
+    expect(marginRes.valid).toBe(false);
+    expect(marginRes.gates.find((g) => g.key === 'CAPITAL_AND_MARGIN_SUFFICIENT')?.passed).toBe(false);
+  });
+
+  it('treats partially filled entries as active exposure, detects broker mismatches & enforces restart reconciliation', () => {
+    const now = new Date('2026-12-18T05:00:00Z');
+    const openSession = getIndianMarketSession(now);
+
+    // A. Partially filled broker order MUST be treated as active exposure blocking new entry
+    const partialSafety = controlledLiveTradingEngine.evaluateSafetyStatus({
+      liveConfig: activeLiveConfig,
+      brokerPositions: [],
+      brokerOrders: [
+        {
+          brokerOrderId: 'UP-PF-1',
+          clientOrderId: 'CID-PF-1',
+          symbol: 'SBIN',
+          side: 'BUY',
+          orderType: 'LIMIT',
+          quantity: 50,
+          filledQuantity: 20,
+          status: 'PARTIALLY_FILLED',
+          message: 'Partial fill',
+          timestamp: now.toISOString(),
+        },
+      ],
+      uncertainOrderCount: 0,
+      restartCheckpoint: null,
+      currentBootId: 'boot-2',
+    });
+    expect(partialSafety.partialFillExposureActive).toBe(true);
+    expect(partialSafety.hasBlockingFault).toBe(true);
+
+    const partialBlocked = controlledLiveTradingEngine.evaluateMandatoryLiveValidation({
+      liveConfig: activeLiveConfig,
+      brokerStatus: activeBrokerStatus,
+      brokerProfile: activeProfile,
+      brokerFunds: activeFunds,
+      brokerPositions: [],
+      brokerOrders: [],
+      safetyStatus: partialSafety,
+      sessionInfo: openSession,
+      isOnline: true,
+      symbol: 'RELIANCE',
+      side: 'BUY',
+      quantity: 10,
+      entryPrice: 1300,
+      stopLoss: 1280,
+      dataFreshness: 'LIVE',
+      signalGeneratedAt: now.toISOString(),
+      queueRevalidatedAt: now.toISOString(),
+      dailyCompletedLiveEntries: 0,
+      dailyLiveRealizedPnl: 0,
+      weeklyLiveRealizedPnl: 0,
+      now,
+    });
+    expect(partialBlocked.valid).toBe(false);
+    expect(partialBlocked.gates.find((g) => g.key === 'NO_OPEN_POSITION')?.passed).toBe(false);
+
+    // B. Application restart during open position + Broker-position mismatch -> blocks Gate 8
+    const mismatchSafety = controlledLiveTradingEngine.evaluateSafetyStatus({
+      liveConfig: activeLiveConfig,
+      brokerPositions: [
+        { symbol: 'ICICIBANK', quantity: 30, averagePrice: 1300, lastPrice: 1305, pnl: 150, product: 'I' },
+      ],
+      brokerOrders: [],
+      uncertainOrderCount: 0,
+      restartCheckpoint: {
+        id: 'active_live_checkpoint',
+        bootId: 'old-boot-before-restart',
+        brokerId: 'upstox',
+        expectedOpenPositions: [{ symbol: 'ICICIBANK', quantity: 20, side: 'BUY' }],
+        pendingClientOrderIds: [],
+        reconciledAfterBoot: false,
+        updatedAt: '2026-12-18T04:45:00Z',
+      },
+      currentBootId: 'new-boot-after-restart',
+    });
+    expect(mismatchSafety.restartReconciliationRequired).toBe(true);
+    expect(mismatchSafety.positionMismatches.length).toBe(1);
+    expect(mismatchSafety.positionMismatches[0].localExpectedQty).toBe(20);
+    expect(mismatchSafety.positionMismatches[0].brokerActualQty).toBe(30);
+
+    // C. Never assume API ACK = filled: BrokerOrderManager explicit live intent returns SUBMITTED (not COMPLETE)
+    brokerOrderManager.resetForTests();
+    executionLockManager.clearUncertainState();
+    const submitted = brokerOrderManager.submitControlledIntent({
+      brokerId: 'upstox',
+      centralControllerToken: 'lock-p16-1',
+      symbol: 'RELIANCE',
+      side: 'BUY',
+      orderType: 'LIMIT',
+      product: 'INTRADAY',
+      quantity: 10,
+      price: 1300,
+      confirmedByUser: true,
+      explicitLiveAuthorization: true,
+      complianceConfirmed: true,
+    });
+    expect(submitted.accepted).toBe(true);
+    expect(submitted.state).toBe('SUBMITTED');
   });
 });

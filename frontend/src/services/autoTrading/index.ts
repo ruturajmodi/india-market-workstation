@@ -38,3 +38,8 @@ export {
   journalEntriesToPortfolioTrades,
   runCombinedPortfolioBacktest,
 } from './PortfolioBacktestEngine';
+export {
+  controlledLiveTradingEngine,
+  ControlledLiveTradingEngine,
+  isLiveComplianceComplete,
+} from './ControlledLiveTradingEngine';

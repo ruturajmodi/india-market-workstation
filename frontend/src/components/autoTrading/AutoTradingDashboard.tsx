@@ -29,7 +29,7 @@ import { StatusBadge } from '../common/StatusBadge';
 interface AutoTradingDashboardProps {
   automationStatus: AutomationStatus;
   autoTradingEnabled: boolean;
-  effectiveMode: 'PAPER';
+  effectiveMode: 'PAPER' | 'LIVE';
   enabledStrategies: AutoStrategyConfig[];
   openPositions: PaperPosition[];
   dailyCounter: AutoDailySessionCounter;
@@ -132,7 +132,7 @@ export const AutoTradingDashboard: React.FC<AutoTradingDashboardProps> = ({
             <strong style={{ fontSize: 14 }}>Central Execution Controller</strong>
           </div>
           <StatusBadge label={st.label} tone={st.tone} />
-          <StatusBadge label={`${effectiveMode} MODE ONLY`} tone="info" />
+          <StatusBadge label={effectiveMode === 'LIVE' ? 'CONTROLLED LIVE MODE' : 'PAPER MODE ONLY'} tone={effectiveMode === 'LIVE' ? 'warning' : 'info'} />
           <StatusBadge label="POLICY: WAIT (1 OPEN TRADE)" tone="neutral" />
           <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
             Session: {sessionInfo.label} ({dailyCounter.sessionDateIst})

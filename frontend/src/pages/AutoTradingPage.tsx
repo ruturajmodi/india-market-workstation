@@ -13,6 +13,7 @@ import { NavRouteId } from '../types/navigation';
 import { UserPreferences } from '../types/preferences';
 import { ActivePaperTradesPanel } from '../components/autoTrading/ActivePaperTradesPanel';
 import { AutoTradingDashboard } from '../components/autoTrading/AutoTradingDashboard';
+import { ControlledLivePanel } from '../components/autoTrading/ControlledLivePanel';
 import { PaperToLiveReadinessPanel } from '../components/autoTrading/PaperToLiveReadinessPanel';
 import { StrategyPerformancePanel } from '../components/autoTrading/StrategyPerformancePanel';
 import { ExecutionHistoryPanel } from '../components/autoTrading/ExecutionHistoryPanel';
@@ -42,6 +43,7 @@ export const AutoTradingPage: React.FC<AutoTradingPageProps> = ({
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<AutoTradingSubTab>('dashboard');
   const [latestPortfolioBacktest, setLatestPortfolioBacktest] = useState<PortfolioBacktestResult | null>(null);
+  const [readinessView, setReadinessView] = useState<'scorecard' | 'controlled_live'>('scorecard');
 
   const auto = useAutoTrading({
     preferences,
@@ -59,7 +61,7 @@ export const AutoTradingPage: React.FC<AutoTradingPageProps> = ({
             label={preferences.demoModeEnabled ? 'DEMO DATA FEED' : `PROVIDER: ${preferences.activeProvider.toUpperCase()}`}
             tone={preferences.demoModeEnabled ? 'warning' : 'neutral'}
           />
-          <StatusBadge label="PHASE 15 SECURE BROKER INTEGRATION" tone="info" />
+          <StatusBadge label="PHASE 16 CONTROLLED LIVE PREPARATION" tone="info" />
           <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
             Mode: {auto.safetyCheck.effectiveMode} · TF: {preferences.defaultTimeframe}
           </span>
@@ -262,15 +264,49 @@ export const AutoTradingPage: React.FC<AutoTradingPageProps> = ({
         />
       ) : null}
 
-      {/* 10. PHASE 14 PAPER-TO-LIVE READINESS (7 PILLARS — INFORMATIONAL ONLY) */}
+      {/* 10. PHASE 14/16 PAPER-TO-LIVE READINESS & CONTROLLED LIVE TRADING ENVIRONMENT */}
       {activeSubTab === 'readiness' ? (
-        <PaperToLiveReadinessPanel
-          journal={auto.journal}
-          executionLog={auto.executionLog}
-          capitalConfig={preferences.autoCapitalConfig}
-          riskGuard={preferences.riskGuardState}
-          latestPortfolioBacktest={latestPortfolioBacktest}
-        />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="filter-pill-row" role="tablist" aria-label="Readiness and Controlled Live Views">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={readinessView === 'scorecard'}
+              className={`filter-pill ${readinessView === 'scorecard' ? 'active' : ''}`}
+              onClick={() => setReadinessView('scorecard')}
+            >
+              7-Pillar Paper-to-Live Readiness (Informational)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={readinessView === 'controlled_live'}
+              className={`filter-pill ${readinessView === 'controlled_live' ? 'active' : ''}`}
+              onClick={() => setReadinessView('controlled_live')}
+            >
+              Controlled Live Trading Environment (Phase 16 · {preferences.liveModeConfig.enabled ? 'ACTIVE' : 'LOCKED'})
+            </button>
+          </div>
+
+          {readinessView === 'scorecard' ? (
+            <PaperToLiveReadinessPanel
+              journal={auto.journal}
+              executionLog={auto.executionLog}
+              capitalConfig={preferences.autoCapitalConfig}
+              riskGuard={preferences.riskGuardState}
+              latestPortfolioBacktest={latestPortfolioBacktest}
+            />
+          ) : (
+            <ControlledLivePanel
+              liveConfig={preferences.liveModeConfig}
+              brokerStatus={auto.brokerStatus}
+              sessionInfo={sessionInfo}
+              isOnline={isOnline}
+              queue={auto.queue}
+              onChangeLiveConfig={(next) => onUpdatePreferences({ liveModeConfig: next })}
+            />
+          )}
+        </div>
       ) : null}
     </div>
   );

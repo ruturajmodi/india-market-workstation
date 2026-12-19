@@ -198,6 +198,64 @@ class LiveBrokerClient {
     return res.data;
   }
 
+  public async placeControlledLiveOrder(
+    payload: {
+      clientOrderId: string;
+      centralControllerToken: string;
+      symbol: string;
+      side: OrderSide;
+      orderType: OrderType;
+      product: ProductType;
+      quantity: number;
+      price?: number;
+      triggerPrice?: number;
+      stopLoss?: number;
+      isFno?: boolean;
+      confirmedByUser: boolean;
+      explicitLiveAuthorization: boolean;
+      complianceConfirmed: boolean;
+    },
+    brokerId?: BrokerId
+  ): Promise<BrokerOrderRecord> {
+    const res = await this.request<{ ok: boolean; data: BrokerOrderRecord }>(
+      this.withBroker('/api/broker/orders', brokerId),
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    return res.data;
+  }
+
+  public async squareOffLivePosition(
+    payload: {
+      symbol: string;
+      product: ProductType;
+      confirmedByUser: boolean;
+      explicitLiveAuthorization: boolean;
+    },
+    brokerId?: BrokerId
+  ): Promise<BrokerOrderRecord> {
+    const res = await this.request<{ ok: boolean; data: BrokerOrderRecord }>(
+      this.withBroker('/api/broker/square-off', brokerId),
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    return res.data;
+  }
+
+  public async getOrderStatus(
+    brokerOrderId: string,
+    brokerId?: BrokerId
+  ): Promise<BrokerOrderRecord | null> {
+    const res = await this.request<{ ok: boolean; data: BrokerOrderRecord | null }>(
+      this.withBroker(`/api/broker/order-status/${encodeURIComponent(brokerOrderId)}`, brokerId)
+    );
+    return res.data;
+  }
+
   public async emergencyCancelAll(
     brokerId?: BrokerId
   ): Promise<{ cancelledCount: number; message: string; timestamp: string }> {

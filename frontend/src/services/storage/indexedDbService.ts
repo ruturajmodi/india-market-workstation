@@ -10,6 +10,7 @@ import {
   TradeLifecycleTransition,
 } from '../../types/autoTrading';
 import { BacktestRunResult } from '../../types/backtesting';
+import { LiveExecutionHistoryRecord, LiveRestartCheckpoint } from '../../types/liveTrading';
 import { AlertRule, AlertTriggerLog } from '../../types/newsAlerts';
 import { SavedOptionStrategy } from '../../types/options';
 import { TradingSignal } from '../../types/signals';
@@ -17,7 +18,7 @@ import { PaperOrder, PaperPosition, TradeJournalEntry } from '../../types/tradin
 import { localStorageService } from './localStorageService';
 
 export const DB_NAME = 'india_market_workstation_db';
-export const DB_SCHEMA_VERSION = 11;
+export const DB_SCHEMA_VERSION = 12;
 
 interface WorkstationDB extends DBSchema {
   watchlists: {
@@ -95,6 +96,14 @@ interface WorkstationDB extends DBSchema {
   portfolioBacktestRuns: {
     key: string;
     value: PortfolioBacktestResult;
+  };
+  liveExecutionLog: {
+    key: string;
+    value: LiveExecutionHistoryRecord;
+  };
+  liveSessionState: {
+    key: string;
+    value: LiveRestartCheckpoint;
   };
   marketCache: {
     key: string;
@@ -177,6 +186,12 @@ function getDb(): Promise<IDBPDatabase<WorkstationDB>> {
         }
         if (!db.objectStoreNames.contains('portfolioBacktestRuns')) {
           db.createObjectStore('portfolioBacktestRuns', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('liveExecutionLog')) {
+          db.createObjectStore('liveExecutionLog', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('liveSessionState')) {
+          db.createObjectStore('liveSessionState', { keyPath: 'id' });
         }
         if (!db.objectStoreNames.contains('marketCache')) {
           db.createObjectStore('marketCache', { keyPath: 'cacheKey' });
@@ -426,6 +441,33 @@ export const indexedDbService = {
     await db.delete('portfolioBacktestRuns', id);
   },
 
+  // --- Phase 16 Controlled Live Execution History & Restart Checkpoint ---
+  async getLiveExecutionLog(): Promise<LiveExecutionHistoryRecord[]> {
+    const db = await getDb();
+    const all = await db.getAll('liveExecutionLog');
+    return all.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  },
+
+  async appendLiveExecutionRecord(record: LiveExecutionHistoryRecord): Promise<void> {
+    const db = await getDb();
+    await db.put('liveExecutionLog', record);
+  },
+
+  async clearLiveExecutionLog(): Promise<void> {
+    const db = await getDb();
+    await db.clear('liveExecutionLog');
+  },
+
+  async getLiveRestartCheckpoint(): Promise<LiveRestartCheckpoint | null> {
+    const db = await getDb();
+    return (await db.get('liveSessionState', 'active_live_checkpoint')) || null;
+  },
+
+  async saveLiveRestartCheckpoint(checkpoint: LiveRestartCheckpoint): Promise<void> {
+    const db = await getDb();
+    await db.put('liveSessionState', checkpoint);
+  },
+
   // --- Phase 8 Alerts & Trigger History ---
   async getAlertRules(): Promise<AlertRule[]> {
     const db = await getDb();
@@ -615,6 +657,8 @@ export const indexedDbService = {
       autoDailyStats: await db.count('autoDailyStats'),
       autoLifecycleLog: await db.count('autoLifecycleLog'),
       portfolioBacktestRuns: await db.count('portfolioBacktestRuns'),
+      liveExecutionLog: await db.count('liveExecutionLog'),
+      liveSessionState: await db.count('liveSessionState'),
       marketCache: await db.count('marketCache'),
     };
   },
@@ -646,6 +690,8 @@ export const indexedDbService = {
         autoDailyStats: await db.getAll('autoDailyStats'),
         autoLifecycleLog: await db.getAll('autoLifecycleLog'),
         portfolioBacktestRuns: await db.getAll('portfolioBacktestRuns'),
+        liveExecutionLog: await db.getAll('liveExecutionLog'),
+        liveSessionState: await db.getAll('liveSessionState'),
       },
     };
   },
@@ -682,6 +728,8 @@ export const indexedDbService = {
         'autoDailyStats',
         'autoLifecycleLog',
         'portfolioBacktestRuns',
+        'liveExecutionLog',
+        'liveSessionState',
       ],
       'readwrite'
     );
@@ -802,6 +850,22 @@ export const indexedDbService = {
       for (const item of payload.stores.autoExecutionLog) {
         if (item?.id) {
           await tx.objectStore('autoExecutionLog').put(item);
+          restoredRecords += 1;
+        }
+      }
+    }
+    if (Array.isArray(payload.stores.liveExecutionLog)) {
+      for (const item of payload.stores.liveExecutionLog) {
+        if (item?.id) {
+          await tx.objectStore('liveExecutionLog').put(item);
+          restoredRecords += 1;
+        }
+      }
+    }
+    if (Array.isArray(payload.stores.liveSessionState)) {
+      for (const item of payload.stores.liveSessionState) {
+        if (item?.id) {
+          await tx.objectStore('liveSessionState').put(item);
           restoredRecords += 1;
         }
       }
