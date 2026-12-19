@@ -11,6 +11,7 @@ import {
 } from './market';
 import {
   AutoCapitalConfig,
+  AutoStrategyConfig,
   AutoDailySessionCounter,
   AutoExecutionRecord,
   QueuedAutoSignal,
@@ -51,6 +52,7 @@ export interface UserPreferences {
   autoPaperRules: AutoPaperStrategyRule[];
   autoTradingEnabled: boolean;
   autoCapitalConfig: AutoCapitalConfig;
+  autoStrategies: AutoStrategyConfig[];
   notificationPrefs: NotificationPreferences;
   demoModeEnabled: boolean;
   tradingMode: TradingMode;

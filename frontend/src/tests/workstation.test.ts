@@ -36,12 +36,15 @@ import {
   reconcilePaperBookWithPrices,
   validatePaperOrderRisk,
 } from '../utils/paperTradingEngine';
-import { DEFAULT_AUTO_CAPITAL_CONFIG } from '../config/autoTradingConfig';
+import { DEFAULT_AUTO_CAPITAL_CONFIG, DEFAULT_AUTO_STRATEGIES } from '../config/autoTradingConfig';
 import {
   capitalAllocationManager,
   centralExecutionController,
+  computeIstWindowOpeningRange,
   dailyTradeLimitManager,
   liveExecutionSafetyController,
+  multiStrategyEngine,
+  signalValidator,
 } from '../services/autoTrading';
 import { evaluateSignalEngine, roundToTick } from '../utils/signalEngine';
 
@@ -515,5 +518,198 @@ describe('Phase 10 — Centralised Auto Trading Foundation & WAIT Policy', () =>
     const safety = liveExecutionSafetyController.evaluateExecutionMode('LIVE', true, null);
     expect(safety.effectiveMode).toBe('PAPER');
     expect(safety.liveBlocked).toBe(true);
+  });
+});
+describe('Phase 11 — Multi-Strategy Engine, 9:30–9:35 IST ORB & 12-Point Validation', () => {
+  it('extracts exact 9:30–9:35 IST Opening Range while skipping 09:15–09:29 gap-open candles', () => {
+    // 2026-12-18 IST = UTC + 5:30
+    // 09:15 IST = 03:45 UTC (volatile opening gap bar: high 25100, low 24500)
+    // 09:20 IST = 03:50 UTC
+    // 09:25 IST = 03:55 UTC
+    // 09:30 IST = 04:00 UTC -> exact 9:30-9:35 bar: high 24820, low 24760
+    // 09:35 IST = 04:05 UTC -> breakout bar closing at 24845
+    const t = (utcH: number, utcM: number) => Math.floor(Date.UTC(2026, 11, 18, utcH, utcM, 0) / 1000);
+    const candles: NormalizedCandle[] = [
+      { time: t(3, 45), open: 24600, high: 25100, low: 24500, close: 24780, volume: 500000 },
+      { time: t(3, 50), open: 24780, high: 24890, low: 24700, close: 24790, volume: 320000 },
+      { time: t(3, 55), open: 24790, high: 24850, low: 24740, close: 24785, volume: 260000 },
+      { time: t(4, 0), open: 24785, high: 24820, low: 24760, close: 24810, volume: 210000 },
+      { time: t(4, 5), open: 24810, high: 24860, low: 24805, close: 24845, volume: 340000 },
+    ];
+
+    const orb = computeIstWindowOpeningRange(candles, '09:30', '09:35');
+    expect(orb).not.toBeNull();
+    expect(orb?.exactWindowFound).toBe(true);
+    expect(orb?.high).toBe(24820);
+    expect(orb?.low).toBe(24760);
+  });
+
+  it('scans all 8 independent strategies simultaneously and returns structured summaries', () => {
+    const dataset = buildDemoScannerDataset('5m');
+    const openSession = getIndianMarketSession(new Date('2026-12-18T05:00:00Z')); // 10:30 IST
+    const richCfg = { ...DEFAULT_AUTO_CAPITAL_CONFIG, totalTradingCapital: 500000, maxRiskPctPerTrade: 2 };
+    const snap = capitalAllocationManager.computeSnapshot(richCfg, [], [], 0);
+    const counter = dailyTradeLimitManager.computeTodayCounter(richCfg, [], [], new Date('2026-12-18T05:00:00Z'));
+
+    const res = multiStrategyEngine.scanSimultaneously({
+      items: dataset.items.slice(0, 12),
+      timeframe: '5m',
+      benchmarkChangePercent: dataset.benchmarkChangePercent,
+      strategies: DEFAULT_AUTO_STRATEGIES,
+      autoCapitalConfig: richCfg,
+      capitalSnapshot: snap,
+      dailyCounter: counter,
+      positions: [],
+      orders: [],
+      journal: [],
+      sessionInfo: openSession,
+      isDemoMode: true,
+      now: new Date('2026-12-18T05:00:00Z'),
+    });
+
+    expect(res.strategySummaries.length).toBe(8);
+    expect(res.allCandidates.length).toBe(res.validSignals.length + res.rejectedCandidates.length);
+    for (const c of res.allCandidates) {
+      expect(c.validation.gates.length).toBe(12);
+    }
+  });
+
+  it('enforces all 12 Signal Validation gates (deviation, spread, session window, cooldown & correlation)', () => {
+    const dataset = buildDemoScannerDataset('5m');
+    const openSession = getIndianMarketSession(new Date('2026-12-18T05:00:00Z'));
+    const sigs = evaluateSignalEngine({
+      items: dataset.items.slice(0, 12),
+      timeframe: '5m',
+      benchmarkChangePercent: dataset.benchmarkChangePercent,
+      sessionInfo: openSession,
+      config: DEFAULT_SIGNAL_ENGINE_CONFIG,
+      isDemoMode: true,
+    }).filter((s) => s.status === 'CONFIRMED');
+
+    expect(sigs.length).toBeGreaterThan(0);
+    const sampleSig = { ...sigs[0], symbol: 'HDFCBANK', direction: 'BULLISH' as const, entryPrice: 1700, stopLoss: 1685, target1: 1730, rrT1: 2.0, qualityScore: 84 };
+    const richCfg = { ...DEFAULT_AUTO_CAPITAL_CONFIG, totalTradingCapital: 500000, maxRiskPctPerTrade: 2 };
+    const snap = capitalAllocationManager.computeSnapshot(richCfg, [], [], 0);
+    const counter = dailyTradeLimitManager.computeTodayCounter(richCfg, [], [], new Date('2026-12-18T05:00:00Z'));
+    const strat = DEFAULT_AUTO_STRATEGIES[0];
+
+    // 1. Entry price deviation > 0.35% -> fails gate 4
+    const devFail = signalValidator.validate(sampleSig, {
+      config: richCfg,
+      strategyConfig: strat,
+      capitalSnapshot: snap,
+      dailyCounter: counter,
+      positions: [],
+      orders: [],
+      sessionInfo: openSession,
+      isDemoMode: true,
+      latestMarketPrice: 1730, // +1.76% moved away
+    });
+    expect(devFail.valid).toBe(false);
+    expect(devFail.gates.find((g) => g.key === 'ENTRY_DEVIATION')?.passed).toBe(false);
+
+    // 2. Excessive spread/slippage -> fails gate 4
+    const spreadFail = signalValidator.validate(sampleSig, {
+      config: richCfg,
+      strategyConfig: strat,
+      capitalSnapshot: snap,
+      dailyCounter: counter,
+      positions: [],
+      orders: [],
+      sessionInfo: openSession,
+      isDemoMode: true,
+      latestMarketPrice: 1700,
+      estimatedSpreadSlippagePct: 0.9,
+    });
+    expect(spreadFail.valid).toBe(false);
+    expect(spreadFail.gates.find((g) => g.key === 'ENTRY_DEVIATION')?.passed).toBe(false);
+
+    // 3. Outside IST strategy window (15:10 IST = 09:40 UTC) when live -> fails gate 2
+    const lateUtc = new Date('2026-12-18T09:40:00Z');
+    const sessFail = signalValidator.validate(sampleSig, {
+      config: richCfg,
+      strategyConfig: strat,
+      capitalSnapshot: snap,
+      dailyCounter: counter,
+      positions: [],
+      orders: [],
+      sessionInfo: getIndianMarketSession(lateUtc),
+      isDemoMode: false,
+      latestMarketPrice: 1700,
+      now: lateUtc,
+    });
+    expect(sessFail.valid).toBe(false);
+    expect(sessFail.gates.find((g) => g.key === 'VALID_STRATEGY_CONDITIONS')?.passed).toBe(false);
+
+    // 4. Correlated sector exposure (open LONG ICICIBANK in BANK sector blocks LONG HDFCBANK) -> fails gate 12
+    const { position: bankPos } = placeSimulatedPaperOrder({
+      symbol: 'ICICIBANK',
+      side: 'BUY',
+      orderType: 'MARKET',
+      product: 'INTRADAY',
+      quantity: 20,
+      marketPrice: 1300,
+      stopLoss: 1280,
+      target1: 1330,
+      target2: 1350,
+      target3: 1370,
+      trailingSlEnabled: true,
+      strategyName: strat.name,
+      timeframe: '5m',
+      source: 'AUTO_PAPER',
+      freshness: 'DEMO',
+    }, 0);
+    const corrFail = signalValidator.validate(sampleSig, {
+      config: richCfg,
+      strategyConfig: strat,
+      capitalSnapshot: snap,
+      dailyCounter: counter,
+      positions: bankPos ? [bankPos] : [],
+      orders: [],
+      sessionInfo: openSession,
+      isDemoMode: true,
+      latestMarketPrice: 1700,
+    });
+    expect(corrFail.valid).toBe(false);
+    expect(corrFail.gates.find((g) => g.key === 'EXPOSURE_CORRELATION')?.passed).toBe(false);
+
+    // 5. Post-exit cooldown active (exited 5 minutes ago vs 15m cooldown) -> fails gate 10
+    const nowTime = new Date('2026-12-18T05:00:00Z');
+    const recentExitIso = new Date(nowTime.getTime() - 5 * 60000).toISOString();
+    const cooldownFail = signalValidator.validate(sampleSig, {
+      config: richCfg,
+      strategyConfig: strat,
+      capitalSnapshot: snap,
+      dailyCounter: counter,
+      positions: [],
+      orders: [],
+      journal: [{
+        id: 'j-cd-1',
+        positionId: 'p1',
+        symbol: 'RELIANCE',
+        direction: 'LONG',
+        product: 'INTRADAY',
+        strategy: strat.name,
+        strategyId: strat.mappedStrategyIds[0],
+        timeframe: '5m',
+        entryTime: recentExitIso,
+        exitTime: recentExitIso,
+        entryPrice: 1280,
+        exitPrice: 1295,
+        quantity: 10,
+        stopLoss: 1265,
+        exitReason: 'TARGET_1',
+        grossPnl: 150,
+        chargesEstimate: 12,
+        netPnl: 138,
+        rMultiple: 0.92,
+      }],
+      sessionInfo: openSession,
+      isDemoMode: true,
+      latestMarketPrice: 1700,
+      now: nowTime,
+    });
+    expect(cooldownFail.valid).toBe(false);
+    expect(cooldownFail.gates.find((g) => g.key === 'DAILY_TRADE_LIMIT')?.passed).toBe(false);
   });
 });

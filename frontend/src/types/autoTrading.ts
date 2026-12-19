@@ -37,6 +37,144 @@ export type AutoTradeLifecycleState =
   | 'REJECTED'
   | 'EXPIRED';
 
+export type AutoStrategyId =
+  | 'VWAP_BREAKOUT_REJECTION'
+  | 'ORB_930_935'
+  | 'EMA_8_13_PULLBACK_REVERSAL'
+  | 'SR_BREAKOUT'
+  | 'SR_REJECTION'
+  | 'VOLUME_EXPANSION_BREAKOUT'
+  | 'MOMENTUM_RS'
+  | 'CANDLESTICK_REVERSAL_LEVELS';
+
+export type StopLossMethod = 'ATR_STRUCTURE' | 'SWING_STRUCTURE' | 'VWAP_EMA' | 'FIXED_ATR';
+
+export type StrategyInstrumentMode = 'ALL' | 'NIFTY_50' | 'FNO' | 'INDICES' | 'CUSTOM';
+
+export interface AutoStrategyConfig {
+  id: AutoStrategyId;
+  mappedStrategyIds: StrategyId[];
+  name: string;
+  shortName: string;
+  category: 'VWAP' | 'ORB' | 'EMA' | 'STRUCTURE' | 'VOLUME' | 'MOMENTUM' | 'PRICE_ACTION';
+  description: string;
+  enabled: boolean;
+  instrumentMode: StrategyInstrumentMode;
+  customSymbols: string[];
+  timeframe: Timeframe;
+  entryConditions: {
+    direction: 'BOTH' | 'BULLISH' | 'BEARISH';
+    requireCandleConfirmation: boolean;
+    maxEntryDeviationPct: number;
+    orbWindowStartIst?: string; // e.g. '09:30'
+    orbWindowEndIst?: string;   // e.g. '09:35'
+  };
+  confirmationConditions: {
+    requireVwapAlignment: boolean;
+    requireVolumeConfirmation: boolean;
+    minVolumeRatio: number;
+    requireMomentumConfirmation: boolean;
+    requireHtfTrendAlignment: boolean;
+    minQualityScore: number;
+  };
+  stopLossMethod: StopLossMethod;
+  slAtrMult: number;
+  maxSlAtrMult: number;
+  targets: {
+    tp1R: number;
+    tp2R: number;
+    tp3R: number;
+    tp1BookPct: number;
+    tp2BookPct: number;
+    tp3BookPct: number;
+    trailSlAfterT1: boolean;
+  };
+  minRiskReward: number;
+  sessionRestriction: {
+    enabled: boolean;
+    startIst: string; // HH:mm e.g. '09:35'
+    endIst: string;   // HH:mm e.g. '14:45'
+  };
+  maxDailyTrades: number; // Overridden by global daily trade limit
+  cooldownMinutesAfterExit: number;
+  independentRisk: {
+    useCustomRisk: boolean;
+    riskPctPerTrade: number;
+    maxAllocationPct: number;
+    maxSpreadSlippagePct: number;
+  };
+}
+
+export type ValidationGateKey =
+  | 'FRESH_DATA'
+  | 'VALID_STRATEGY_CONDITIONS'
+  | 'CANDLE_CONFIRMATION'
+  | 'ENTRY_DEVIATION'
+  | 'VOLUME_MOMENTUM'
+  | 'MARKET_STRUCTURE'
+  | 'STOP_LOSS_VALIDITY'
+  | 'MIN_RISK_REWARD'
+  | 'CAPITAL_AVAILABILITY'
+  | 'DAILY_TRADE_LIMIT'
+  | 'DUPLICATE_POSITION'
+  | 'EXPOSURE_CORRELATION';
+
+export interface ValidationGateResult {
+  key: ValidationGateKey;
+  label: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface AutoValidationOutcome {
+  valid: boolean;
+  reasons: string[];
+  gates: ValidationGateResult[];
+  estimatedQuantity: number;
+  capitalRequirement: number;
+  riskRequirement: number;
+}
+
+export interface MultiStrategyEvaluatedCandidate {
+  id: string;
+  autoStrategyId: AutoStrategyId;
+  autoStrategyName: string;
+  signalId: string;
+  dedupKey: string;
+  symbol: string;
+  sectorName: string;
+  direction: SignalDirection;
+  timeframe: Timeframe;
+  entryPrice: number;
+  stopLoss: number;
+  target1: number;
+  target2: number;
+  target3: number;
+  rrT1: number;
+  qualityScore: number;
+  priorityScore: number;
+  freshness: DataFreshness;
+  orbRange?: { high: number; low: number; windowLabel: string } | null;
+  validation: AutoValidationOutcome;
+  evaluatedAt: string;
+}
+
+export interface MultiStrategySummaryItem {
+  autoStrategyId: AutoStrategyId;
+  name: string;
+  enabled: boolean;
+  timeframe: Timeframe;
+  inSessionWindow: boolean;
+  inCooldown: boolean;
+  cooldownRemainingMin: number;
+  dailyTradesUsed: number;
+  maxDailyTrades: number;
+  scannedSymbols: number;
+  detectedTriggers: number;
+  validatedCount: number;
+  rejectedCount: number;
+}
+
 export interface AutoTradingSubMenuItem {
   id: AutoTradingSubTab;
   order: number;
@@ -90,6 +228,7 @@ export interface QueuedAutoSignal {
   signalId: string;
   dedupKey: string;
   strategyId: StrategyId;
+  autoStrategyId?: AutoStrategyId;
   strategyName: string;
   symbol: string;
   direction: SignalDirection;
@@ -120,6 +259,7 @@ export interface AutoExecutionRecord {
   mode: 'PAPER' | 'LIVE';
   symbol: string;
   strategyId?: StrategyId;
+  autoStrategyId?: AutoStrategyId;
   strategyName: string;
   direction: SignalDirection;
   action:
@@ -137,14 +277,6 @@ export interface AutoExecutionRecord {
   stopLoss: number;
   quantity: number;
   reason: string;
-}
-
-export interface AutoValidationOutcome {
-  valid: boolean;
-  reasons: string[];
-  estimatedQuantity: number;
-  capitalRequirement: number;
-  riskRequirement: number;
 }
 
 export interface CentralCycleSummary {

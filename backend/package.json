@@ -1,6 +1,6 @@
 {
   "name": "india-market-workstation-backend",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Lightweight Node.js API proxy, caching layer and broker adapter service",
   "main": "dist/index.js",

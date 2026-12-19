@@ -4,6 +4,7 @@ import {
   centralExecutionController,
   dailyTradeLimitManager,
   liveExecutionSafetyController,
+  multiStrategyEngine,
 } from '../services/autoTrading';
 import { liveBrokerClient } from '../services/broker/liveBrokerClient';
 import { marketDataManager } from '../services/marketData';
@@ -13,6 +14,8 @@ import {
   AutoExecutionRecord,
   AutomationStatus,
   CentralCycleSummary,
+  MultiStrategyEvaluatedCandidate,
+  MultiStrategySummaryItem,
   QueuedAutoSignal,
 } from '../types/autoTrading';
 import { MarketSessionInfo } from '../types/market';
@@ -29,7 +32,6 @@ import {
   executePositionExit,
   reconcilePaperBookWithPrices,
 } from '../utils/paperTradingEngine';
-import { evaluateSignalEngine } from '../utils/signalEngine';
 
 interface UseAutoTradingParams {
   preferences: UserPreferences;
@@ -51,6 +53,8 @@ export function useAutoTrading({
   const [executionLog, setExecutionLog] = useState<AutoExecutionRecord[]>([]);
   const [dailyHistory, setDailyHistory] = useState<AutoDailySessionCounter[]>([]);
   const [brokerStatus, setBrokerStatus] = useState<BrokerConnectionStatus | null>(null);
+  const [strategySummaries, setStrategySummaries] = useState<MultiStrategySummaryItem[]>([]);
+  const [evaluatedCandidates, setEvaluatedCandidates] = useState<MultiStrategyEvaluatedCandidate[]>([]);
   const [loading, setLoading] = useState(false);
   const [runningCycle, setRunningCycle] = useState(false);
   const [lastCycleSummary, setLastCycleSummary] = useState<CentralCycleSummary | null>(null);
@@ -170,9 +174,10 @@ export function useAutoTrading({
   );
 
   /**
-   * Executes ONE complete Central Execution Controller scan & dispatch cycle:
-   * Market Data -> Multi-Strategy Scanner -> Signal Validation -> Priority Queue ->
-   * Capital Manager -> Daily Trade Limit -> Atomic Lock -> Paper Execution -> Journal.
+   * Phase 11 Complete Pipeline:
+   * Market Data -> Independent 8-Strategy Simultaneous Engine -> 12-Point Signal Validator ->
+   * Central Execution Controller (WAIT Policy + Priority Queue + Capital + Daily Limit + Atomic Lock) ->
+   * Paper Execution -> Position Management -> Trade Journal.
    */
   const runCentralEvaluationCycle = useCallback(async () => {
     setRunningCycle(true);
@@ -188,7 +193,7 @@ export function useAutoTrading({
 
       if (!dataset || !dataset.available) {
         setNotice(
-          'Market data unavailable. Connect your Cloudflare Worker / Backend API in Settings, or toggle Preview DEMO Data to test the Central Execution Controller.'
+          'Market data unavailable. Connect your Cloudflare Worker / Backend API in Settings, or toggle Preview DEMO Data to test the Multi-Strategy Engine.'
         );
         return;
       }
@@ -198,7 +203,7 @@ export function useAutoTrading({
         latestPrices[item.symbol] = item.quote.lastPrice;
       }
 
-      // First reconcile any open positions / pending orders against latest prices
+      // 1. Reconcile any existing open paper positions / pending orders first
       const reconciled = reconcilePaperBookWithPrices(
         positions,
         orders,
@@ -223,21 +228,71 @@ export function useAutoTrading({
         ]);
       }
 
-      // Evaluate all enabled strategies simultaneously via Phase 4 Signal Engine
-      const allSignals = evaluateSignalEngine({
+      const freshStats = computeTodayStats(workingPositions, workingJournal, workingOrders);
+      const freshCap = capitalAllocationManager.computeSnapshot(
+        preferences.autoCapitalConfig,
+        workingPositions,
+        workingOrders,
+        freshStats.allRealizedNet
+      );
+      const freshCounter = dailyTradeLimitManager.computeTodayCounter(
+        preferences.autoCapitalConfig,
+        workingOrders,
+        workingJournal
+      );
+
+      // 2. Run Phase 11 Independent 8-Strategy Simultaneous Scanner + 12-Point Validator
+      const scanOut = multiStrategyEngine.scanSimultaneously({
         items: dataset.items,
         timeframe: tf,
         benchmarkChangePercent: dataset.benchmarkChangePercent,
+        strategies: preferences.autoStrategies,
+        autoCapitalConfig: preferences.autoCapitalConfig,
+        capitalSnapshot: freshCap,
+        dailyCounter: freshCounter,
+        positions: workingPositions,
+        orders: workingOrders,
+        journal: workingJournal,
         sessionInfo,
-        config: preferences.signalEngineConfig,
         isDemoMode: preferences.demoModeEnabled,
+        latestPrices,
       });
 
-      const confirmedCandidates = allSignals.filter((s) => s.status === 'CONFIRMED');
+      setStrategySummaries(scanOut.strategySummaries);
+      setEvaluatedCandidates(scanOut.allCandidates);
 
-      // Pass candidates strictly through ONE Central Execution Controller
+      // Record exact rejection reasons from 12-point validation into Execution History (capped to top 12 per cycle to avoid log spam)
+      const rejectionRecords: AutoExecutionRecord[] = scanOut.rejectedCandidates
+        .slice(0, 12)
+        .map((rc) => {
+          const isDaily = rc.validation.gates.some((g) => g.key === 'DAILY_TRADE_LIMIT' && !g.passed);
+          const isCap = rc.validation.gates.some((g) => g.key === 'CAPITAL_AVAILABILITY' && !g.passed);
+          return {
+            id: `aex-mrej-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            timestamp: scanOut.evaluatedAt,
+            sessionDateIst: freshCounter.sessionDateIst,
+            mode: safetyCheck.effectiveMode,
+            symbol: rc.symbol,
+            autoStrategyId: rc.autoStrategyId,
+            strategyName: rc.autoStrategyName,
+            direction: rc.direction,
+            action: isDaily
+              ? 'REJECTED_DAILY_LIMIT'
+              : isCap
+              ? 'REJECTED_CAPITAL'
+              : 'REJECTED_VALIDATION',
+            lifecycleState: 'REJECTED',
+            priorityScore: rc.priorityScore,
+            entryPrice: rc.entryPrice,
+            stopLoss: rc.stopLoss,
+            quantity: rc.validation.estimatedQuantity,
+            reason: rc.validation.reasons[0] || 'Rejected by 12-point Signal Validator.',
+          };
+        });
+
+      // 3. Pass ONLY 12-point-validated signals into ONE Authoritative Central Execution Controller
       const output = centralExecutionController.executeCycle({
-        candidateSignals: confirmedCandidates,
+        candidateSignals: scanOut.validSignals,
         existingQueue: queue,
         positions: workingPositions,
         orders: workingOrders,
@@ -255,7 +310,7 @@ export function useAutoTrading({
 
       await Promise.all([
         indexedDbService.replaceAutoTradingQueue(output.nextQueue),
-        indexedDbService.appendAutoExecutionRecords(output.summary.records),
+        indexedDbService.appendAutoExecutionRecords([...output.summary.records, ...rejectionRecords]),
         indexedDbService.saveAutoDailyStat(output.dailyCounter),
         output.newOrders.length > 0
           ? indexedDbService.savePaperOrdersBulk(output.newOrders)
@@ -266,7 +321,9 @@ export function useAutoTrading({
       ]);
 
       setLastCycleSummary(output.summary);
-      setNotice(output.summary.message);
+      setNotice(
+        `${output.summary.message} (Multi-Strategy Scan: ${scanOut.validSignals.length} passed 12/12 gates, ${scanOut.rejectedCandidates.length} rejected.)`
+      );
       await loadState();
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Central execution cycle failed.');
@@ -282,6 +339,7 @@ export function useAutoTrading({
     queue,
     sessionInfo,
     brokerStatus,
+    safetyCheck.effectiveMode,
     loadState,
   ]);
 
@@ -339,6 +397,8 @@ export function useAutoTrading({
     executionLog,
     dailyHistory,
     brokerStatus,
+    strategySummaries,
+    evaluatedCandidates,
     todayStats,
     capitalSnapshot,
     dailyCounter,

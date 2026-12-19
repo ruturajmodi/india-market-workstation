@@ -10,9 +10,9 @@ import {
 } from 'lucide-react';
 import { CENTRAL_ARCHITECTURE_MODULES } from '../../config/autoTradingConfig';
 import { formatIstTimestamp } from '../../config/marketHours';
-import { STRATEGY_MAP } from '../../config/strategyLibrary';
 import {
   AutoCapitalConfig,
+  AutoStrategyConfig,
   AutoDailySessionCounter,
   AutoTradingSubTab,
   AutomationStatus,
@@ -20,7 +20,6 @@ import {
   QueuedAutoSignal,
 } from '../../types/autoTrading';
 import { ApiHealthSnapshot, MarketSessionInfo } from '../../types/market';
-import { StrategyId } from '../../types/signals';
 import { BrokerConnectionStatus, PaperPosition } from '../../types/trading';
 import { Card } from '../common/Card';
 import { DataTable, DataTableColumn } from '../common/DataTable';
@@ -31,7 +30,7 @@ interface AutoTradingDashboardProps {
   automationStatus: AutomationStatus;
   autoTradingEnabled: boolean;
   effectiveMode: 'PAPER';
-  enabledStrategies: StrategyId[];
+  enabledStrategies: AutoStrategyConfig[];
   openPositions: PaperPosition[];
   dailyCounter: AutoDailySessionCounter;
   capitalSnapshot: CapitalAllocationSnapshot;
@@ -360,9 +359,9 @@ export const AutoTradingDashboard: React.FC<AutoTradingDashboardProps> = ({
                 </button>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                {enabledStrategies.map((id) => (
-                  <span key={id} className="mini-tag">
-                    {STRATEGY_MAP[id]?.shortName || id}
+                {enabledStrategies.map((strat) => (
+                  <span key={strat.id} className="mini-tag">
+                    {strat.shortName} ({strat.timeframe})
                   </span>
                 ))}
               </div>

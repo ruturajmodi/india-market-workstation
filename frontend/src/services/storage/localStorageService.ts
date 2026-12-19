@@ -1,5 +1,5 @@
 import { APP_CONFIG, DEFAULT_INDICATOR_SETTINGS, DEFAULT_TOP_MOVER_PANELS } from '../../config/appConfig';
-import { DEFAULT_AUTO_CAPITAL_CONFIG } from '../../config/autoTradingConfig';
+import { DEFAULT_AUTO_CAPITAL_CONFIG, DEFAULT_AUTO_STRATEGIES } from '../../config/autoTradingConfig';
 import { DEFAULT_SIGNAL_ENGINE_CONFIG } from '../../config/strategyLibrary';
 import {
   DEFAULT_AUTO_PAPER_RULES,
@@ -33,6 +33,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   autoPaperRules: DEFAULT_AUTO_PAPER_RULES.map((r) => ({ ...r })),
   autoTradingEnabled: false,
   autoCapitalConfig: { ...DEFAULT_AUTO_CAPITAL_CONFIG },
+  autoStrategies: DEFAULT_AUTO_STRATEGIES.map((s) => ({ ...s, entryConditions: { ...s.entryConditions }, confirmationConditions: { ...s.confirmationConditions }, targets: { ...s.targets }, sessionRestriction: { ...s.sessionRestriction }, independentRisk: { ...s.independentRisk }, customSymbols: [...s.customSymbols] })),
   notificationPrefs: {
     inAppEnabled: true,
     browserEnabled: false,

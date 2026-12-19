@@ -33,12 +33,13 @@ import {
 } from '../utils/analyticsEngine';
 import { PerformanceBreakdowns } from '../components/analytics/PerformanceBreakdowns';
 import { AutoTradingDashboard } from '../components/autoTrading/AutoTradingDashboard';
+import { EntryExitValidationPanel } from '../components/autoTrading/EntryExitValidationPanel';
+import { StrategyConfigPanel } from '../components/autoTrading/StrategyConfigPanel';
 import { Card } from '../components/common/Card';
 import { DataTable, DataTableColumn } from '../components/common/DataTable';
 import { EmptyState } from '../components/common/EmptyState';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { RiskManagementPanel } from '../components/positions/RiskManagementPanel';
-import { StrategyLibraryPanel } from '../components/signals/StrategyLibraryPanel';
 import { indexedDbService } from '../services/storage';
 
 interface AutoTradingPageProps {
@@ -309,7 +310,7 @@ export const AutoTradingPage: React.FC<AutoTradingPageProps> = ({
             label={preferences.demoModeEnabled ? 'DEMO DATA FEED' : `PROVIDER: ${preferences.activeProvider.toUpperCase()}`}
             tone={preferences.demoModeEnabled ? 'warning' : 'neutral'}
           />
-          <StatusBadge label="PHASE 10 FOUNDATION" tone="info" />
+          <StatusBadge label="PHASE 11 MULTI-STRATEGY ENGINE" tone="info" />
           <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
             Mode: {auto.safetyCheck.effectiveMode} · TF: {preferences.defaultTimeframe}
           </span>
@@ -384,7 +385,7 @@ export const AutoTradingPage: React.FC<AutoTradingPageProps> = ({
           automationStatus={auto.automationStatus}
           autoTradingEnabled={preferences.autoTradingEnabled}
           effectiveMode={auto.safetyCheck.effectiveMode}
-          enabledStrategies={preferences.signalEngineConfig.enabledStrategies}
+          enabledStrategies={preferences.autoStrategies.filter((s) => s.enabled)}
           openPositions={auto.openPositions}
           dailyCounter={auto.dailyCounter}
           capitalSnapshot={auto.capitalSnapshot}
@@ -404,42 +405,22 @@ export const AutoTradingPage: React.FC<AutoTradingPageProps> = ({
         />
       ) : null}
 
-      {/* 2. STRATEGY CONFIGURATION (Reuses existing StrategyLibraryPanel) */}
+      {/* 2. PHASE 11 STRATEGY CONFIGURATION (8 Independent Strategies) */}
       {activeSubTab === 'strategies' ? (
-        <StrategyLibraryPanel
-          config={preferences.signalEngineConfig}
-          onChangeConfig={(next) => onUpdatePreferences({ signalEngineConfig: next })}
+        <StrategyConfigPanel
+          strategies={preferences.autoStrategies}
+          globalMaxDailyEntries={preferences.autoCapitalConfig.maxDailyCompletedEntries}
+          scanSummaries={auto.strategySummaries}
+          onChangeStrategies={(next) => onUpdatePreferences({ autoStrategies: next })}
         />
       ) : null}
 
-      {/* 3. ENTRY & EXIT RULES */}
+      {/* 3. PHASE 11 ENTRY & EXIT RULES + 12-POINT SIGNAL VALIDATION INSPECTOR */}
       {activeSubTab === 'entry_exit' ? (
-        <Card
-          title="Central Entry & Exit Governance Rules (WAIT Policy)"
-          subtitle="Applied uniformly across all strategies routed through the Central Execution Controller."
-        >
-          <div className="grid-auto-2">
-            <div className="commentary-item">
-              <strong style={{ fontSize: 13 }}>Entry Rules</strong>
-              <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12, color: 'var(--text-secondary)' }}>
-                <li>Only <strong>CONFIRMED</strong> signals passing freshness, S/R headroom, R:R &amp; capital checks enter the Priority Queue.</li>
-                <li>Max entry price deviation: <strong>{preferences.autoCapitalConfig.maxEntryDeviationPct}%</strong>; signal expiry: <strong>{preferences.autoCapitalConfig.signalExpiryMinutes} min</strong>.</li>
-                <li>Atomic Execution Lock guarantees at most one order request passes at a time.</li>
-                <li>Global daily limit ({preferences.autoCapitalConfig.maxDailyCompletedEntries} entries/day) strictly overrides per-strategy limits.</li>
-              </ul>
-            </div>
-
-            <div className="commentary-item">
-              <strong style={{ fontSize: 13 }}>Exit &amp; WAIT Policy Rules</strong>
-              <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12, color: 'var(--text-secondary)' }}>
-                <li><strong>Default Policy = WAIT:</strong> A stronger new signal NEVER closes or replaces an open position.</li>
-                <li>Active positions are managed under their original Stop-Loss, Target 1/2/3 partial splits, and Trailing SL rules.</li>
-                <li>Queued signals are revalidated only after the active trade is completely closed and reconciled.</li>
-                <li>If no queued signal remains valid, the workstation stays IDLE rather than forcing a trade.</li>
-              </ul>
-            </div>
-          </div>
-        </Card>
+        <EntryExitValidationPanel
+          capitalConfig={preferences.autoCapitalConfig}
+          candidates={auto.evaluatedCandidates}
+        />
       ) : null}
 
       {/* 4. CAPITAL & TRADE ALLOCATION */}

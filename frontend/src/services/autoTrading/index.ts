@@ -1,7 +1,17 @@
 export { capitalAllocationManager, CapitalAllocationManager } from './CapitalAllocationManager';
 export { dailyTradeLimitManager, DailyTradeLimitManager } from './DailyTradeLimitManager';
-export { signalValidator, SignalValidator } from './SignalValidator';
+export {
+  signalValidator,
+  SignalValidator,
+  isWithinIstSessionWindow,
+  getStrategyCooldownStatus,
+} from './SignalValidator';
 export { signalPriorityEngine, SignalPriorityEngine } from './SignalPriorityEngine';
+export {
+  multiStrategyEngine,
+  MultiStrategyEngine,
+  computeIstWindowOpeningRange,
+} from './MultiStrategyEngine';
 export {
   liveExecutionSafetyController,
   LiveExecutionSafetyController,
