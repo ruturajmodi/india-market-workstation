@@ -93,6 +93,7 @@ export interface PaperOrder {
   source: 'MANUAL' | 'AUTO_PAPER';
   status: PaperOrderStatus;
   rejectionReason?: string;
+  note?: string;
   createdAt: string;
   updatedAt: string;
   filledAt?: string;
@@ -114,6 +115,7 @@ export interface PaperPosition {
   target3: number;
   tp1Hit: boolean;
   tp2Hit: boolean;
+  tp3Hit?: boolean;
   trailingSlEnabled: boolean;
   status: PositionStatus;
   unrealizedPnl: number;
@@ -127,6 +129,12 @@ export interface PaperPosition {
   openedAt: string;
   updatedAt: string;
   closedAt?: string;
+  lifecycleState?: string;
+  entrySpread?: number;
+  entryLatencyMs?: number;
+  invalidationBasis?: string;
+  chargesTotal?: number;
+  notes?: string;
 }
 
 export interface TradeJournalEntry {
@@ -232,7 +240,9 @@ export interface BrokerOrderRecord {
   side: OrderSide;
   orderType: OrderType;
   quantity: number;
-  status: 'PENDING' | 'OPEN' | 'COMPLETE' | 'CANCELLED' | 'REJECTED';
+  filledQuantity?: number;
+  averagePrice?: number;
+  status: 'PENDING' | 'OPEN' | 'PARTIALLY_FILLED' | 'COMPLETE' | 'CANCELLED' | 'REJECTED' | 'TIMEOUT_UNCERTAIN';
   message: string;
   timestamp: string;
 }

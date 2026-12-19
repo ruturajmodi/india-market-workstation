@@ -483,9 +483,9 @@ export class AutomatedPaperExecutionEngine {
       target1: req.target1,
       target2: req.target2,
       target3: req.target3,
-      t1Hit: false,
-      t2Hit: false,
-      t3Hit: false,
+      tp1Hit: false,
+      tp2Hit: false,
+      tp3Hit: false,
       trailingSlEnabled: req.trailingSlEnabled,
       strategyName: req.strategyName,
       strategyId: req.strategyId,
@@ -496,7 +496,7 @@ export class AutomatedPaperExecutionEngine {
       lifecycleState: 'POSITION_ACTIVE',
       entrySpread: halfSpread,
       entryLatencyMs: latencyMs,
-      realizedPnl: 0,
+      realizedPnlNet: 0,
       unrealizedPnl: Number(((isBuy ? referencePx - executionPrice : executionPrice - referencePx) * filledQty).toFixed(2)),
       unrealizedPnlPct: Number(
         (((isBuy ? referencePx - executionPrice : executionPrice - referencePx) / Math.max(executionPrice, 0.05)) * 100).toFixed(2)
@@ -764,7 +764,7 @@ export class AutomatedPaperExecutionEngine {
       }
 
       // E. Target 2 Partial Exit + Trail SL to T1
-      const t2Hit = !pos.t2Hit && (isLong ? ltp >= pos.target2 : ltp <= pos.target2);
+      const t2Hit = !pos.tp2Hit && (isLong ? ltp >= pos.target2 : ltp <= pos.target2);
       if (t2Hit) {
         const qtyToBook = Math.min(pos.openQuantity, Math.max(1, Math.round(pos.initialQuantity * w2)));
         const res = executePositionExit(
@@ -777,8 +777,8 @@ export class AutomatedPaperExecutionEngine {
         );
         const updatedPos: PaperPosition = {
           ...res.updatedPosition,
-          t1Hit: true,
-          t2Hit: true,
+          tp1Hit: true,
+          tp2Hit: true,
           stopLoss:
             pos.trailingSlEnabled && sim.trailSlAfterT1 && res.updatedPosition.openQuantity > 0
               ? pos.target1
@@ -800,7 +800,7 @@ export class AutomatedPaperExecutionEngine {
       }
 
       // F. Target 1 Partial Exit + Trail SL to Breakeven
-      const t1Hit = !pos.t1Hit && (isLong ? ltp >= pos.target1 : ltp <= pos.target1);
+      const t1Hit = !pos.tp1Hit && (isLong ? ltp >= pos.target1 : ltp <= pos.target1);
       if (t1Hit) {
         const qtyToBook = Math.min(pos.openQuantity, Math.max(1, Math.round(pos.initialQuantity * w1)));
         const res = executePositionExit(
@@ -813,7 +813,7 @@ export class AutomatedPaperExecutionEngine {
         );
         const updatedPos: PaperPosition = {
           ...res.updatedPosition,
-          t1Hit: true,
+          tp1Hit: true,
           stopLoss:
             pos.trailingSlEnabled && sim.trailSlAfterT1 && res.updatedPosition.openQuantity > 0
               ? pos.averageEntry

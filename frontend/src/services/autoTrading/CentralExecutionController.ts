@@ -224,6 +224,7 @@ export class CentralExecutionController {
           newOrders: [],
           newPositions: [],
           dailyCounter,
+          lifecycleTransitions,
         };
       }
 
@@ -410,6 +411,7 @@ export class CentralExecutionController {
           newOrders: [],
           newPositions: [],
           dailyCounter,
+          lifecycleTransitions,
         };
       }
 
@@ -431,6 +433,7 @@ export class CentralExecutionController {
           newOrders: [],
           newPositions: [],
           dailyCounter,
+          lifecycleTransitions,
         };
       }
 
@@ -452,6 +455,7 @@ export class CentralExecutionController {
           newOrders: [],
           newPositions: [],
           dailyCounter,
+          lifecycleTransitions,
         };
       }
 
@@ -527,6 +531,7 @@ export class CentralExecutionController {
           newOrders: [],
           newPositions: [],
           dailyCounter,
+          lifecycleTransitions,
         };
       }
 
@@ -608,6 +613,7 @@ export class CentralExecutionController {
           newOrders: [],
           newPositions: [],
           dailyCounter,
+          lifecycleTransitions,
         };
       }
 

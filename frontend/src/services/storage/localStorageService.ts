@@ -1,5 +1,11 @@
 import { APP_CONFIG, DEFAULT_INDICATOR_SETTINGS, DEFAULT_TOP_MOVER_PANELS } from '../../config/appConfig';
-import { DEFAULT_AUTO_CAPITAL_CONFIG, DEFAULT_AUTO_STRATEGIES, DEFAULT_LIVE_MODE_CONFIG, DEFAULT_PAPER_SIMULATION_CONFIG, DEFAULT_PRIORITY_WEIGHTS } from '../../config/autoTradingConfig';
+import {
+  DEFAULT_AUTO_CAPITAL_CONFIG,
+  DEFAULT_AUTO_STRATEGIES,
+  DEFAULT_LIVE_MODE_CONFIG,
+  DEFAULT_PAPER_SIMULATION_CONFIG,
+  DEFAULT_PRIORITY_WEIGHTS,
+} from '../../config/autoTradingConfig';
 import { DEFAULT_SIGNAL_ENGINE_CONFIG } from '../../config/strategyLibrary';
 import {
   DEFAULT_AUTO_PAPER_RULES,
@@ -9,6 +15,18 @@ import {
 import { UserPreferences } from '../../types/preferences';
 
 const PREFS_KEY = 'imw_user_preferences_v1';
+
+function cloneDefaultAutoStrategies() {
+  return DEFAULT_AUTO_STRATEGIES.map((s) => ({
+    ...s,
+    entryConditions: { ...s.entryConditions },
+    confirmationConditions: { ...s.confirmationConditions },
+    targets: { ...s.targets },
+    sessionRestriction: { ...s.sessionRestriction },
+    independentRisk: { ...s.independentRisk },
+    customSymbols: [...s.customSymbols],
+  }));
+}
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
   theme: 'light',
@@ -32,10 +50,17 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   riskGuardState: { ...DEFAULT_RISK_GUARD_STATE },
   autoPaperRules: DEFAULT_AUTO_PAPER_RULES.map((r) => ({ ...r })),
   autoTradingEnabled: false,
-  autoCapitalConfig: { ...DEFAULT_AUTO_CAPITAL_CONFIG, priorityWeights: { ...DEFAULT_PRIORITY_WEIGHTS }, restrictedInstruments: [] },
+  autoCapitalConfig: {
+    ...DEFAULT_AUTO_CAPITAL_CONFIG,
+    priorityWeights: { ...DEFAULT_PRIORITY_WEIGHTS },
+    restrictedInstruments: [],
+  },
   paperSimConfig: { ...DEFAULT_PAPER_SIMULATION_CONFIG },
-  liveModeConfig: { ...DEFAULT_LIVE_MODE_CONFIG, complianceChecklist: { ...DEFAULT_LIVE_MODE_CONFIG.complianceChecklist } },
-  autoStrategies: DEFAULT_AUTO_STRATEGIES.map((s) => ({ ...s, entryConditions: { ...s.entryConditions }, confirmationConditions: { ...s.confirmationConditions }, targets: { ...s.targets }, sessionRestriction: { ...s.sessionRestriction }, independentRisk: { ...s.independentRisk }, customSymbols: [...s.customSymbols] })),
+  liveModeConfig: {
+    ...DEFAULT_LIVE_MODE_CONFIG,
+    complianceChecklist: { ...DEFAULT_LIVE_MODE_CONFIG.complianceChecklist },
+  },
+  autoStrategies: cloneDefaultAutoStrategies(),
   notificationPrefs: {
     inAppEnabled: true,
     browserEnabled: false,
@@ -101,31 +126,24 @@ export const localStorageService = {
             : [],
           operatingPolicy: 'WAIT',
         },
-        autoCapitalConfig: {
-        ...current.autoCapitalConfig,
-        ...(next.autoCapitalConfig || {}),
-        priorityWeights: {
-          ...current.autoCapitalConfig.priorityWeights,
-          ...(next.autoCapitalConfig?.priorityWeights || {}),
+        autoStrategies:
+          Array.isArray(parsed.autoStrategies) && parsed.autoStrategies.length === DEFAULT_AUTO_STRATEGIES.length
+            ? parsed.autoStrategies
+            : cloneDefaultAutoStrategies(),
+        paperSimConfig: {
+          ...DEFAULT_PAPER_SIMULATION_CONFIG,
+          ...(parsed.paperSimConfig || {}),
         },
-        restrictedInstruments: Array.isArray(next.autoCapitalConfig?.restrictedInstruments)
-          ? next.autoCapitalConfig.restrictedInstruments
-          : current.autoCapitalConfig.restrictedInstruments,
-        operatingPolicy: 'WAIT',
-      },
-      paperSimConfig: {
-        ...current.paperSimConfig,
-        ...(next.paperSimConfig || {}),
-      },
-      liveModeConfig: {
-        ...current.liveModeConfig,
-        ...(next.liveModeConfig || {}),
-        complianceChecklist: {
-          ...current.liveModeConfig.complianceChecklist,
-          ...(next.liveModeConfig?.complianceChecklist || {}),
+        liveModeConfig: {
+          ...DEFAULT_LIVE_MODE_CONFIG,
+          ...(parsed.liveModeConfig || {}),
+          enabled: Boolean(parsed.liveModeConfig?.enabled && parsed.liveModeConfig?.activationPhraseConfirmed),
+          complianceChecklist: {
+            ...DEFAULT_LIVE_MODE_CONFIG.complianceChecklist,
+            ...(parsed.liveModeConfig?.complianceChecklist || {}),
+          },
         },
-      },
-      notificationPrefs: {
+        notificationPrefs: {
           ...DEFAULT_PREFERENCES.notificationPrefs,
           ...(parsed.notificationPrefs || {}),
         },

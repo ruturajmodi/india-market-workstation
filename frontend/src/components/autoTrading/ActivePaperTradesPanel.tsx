@@ -425,14 +425,14 @@ export const ActivePaperTradesPanel: React.FC<ActivePaperTradesPanelProps> = ({
                     <div className="signal-level-cell">
                       <span className="signal-level-label">Targets (T1 / T2 / T3)</span>
                       <strong className="text-up">
-                        {pos.t1Hit ? '✓' : ''}{pos.target1.toFixed(1)} / {pos.t2Hit ? '✓' : ''}{pos.target2.toFixed(1)} / {pos.target3.toFixed(1)}
+                        {pos.tp1Hit ? '✓' : ''}{pos.target1.toFixed(1)} / {pos.tp2Hit ? '✓' : ''}{pos.target2.toFixed(1)} / {pos.target3.toFixed(1)}
                       </strong>
                     </div>
                   </div>
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 11.5 }}>
                     <span className="mono" style={{ color: 'var(--text-muted)' }}>
-                      Opened {formatIstTimestamp(pos.openedAt)} · Spread ₹{(pos.entrySpread ?? 0).toFixed(2)} · Latency {pos.entryLatencyMs ?? 0}ms · Realised ₹{pos.realizedPnl.toFixed(2)}
+                      Opened {formatIstTimestamp(pos.openedAt)} · Spread ₹{(pos.entrySpread ?? 0).toFixed(2)} · Latency {pos.entryLatencyMs ?? 0}ms · Realised ₹{pos.realizedPnlNet.toFixed(2)}
                     </span>
                     <button
                       type="button"

@@ -112,7 +112,7 @@ export class SignalPriorityEngine {
     // 5. Entry quality (VWAP/value-zone proximity, penalizes extended chasing)
     const vwapP = getPillar('VWAP_POSITION');
     const extFailed = signal.rejectionChecklist.some(
-      (g) => g.code === 'EXTENDED_ENTRY' && g.failed
+      (g) => g.code === 'ENTRY_EXTENDED' && g.failed
     );
     const entryNorm = extFailed ? 0.1 : vwapP?.passed ? 0.95 : 0.55;
 
