@@ -8,7 +8,7 @@ import {
   RotateCcw,
   Upload,
 } from 'lucide-react';
-import { APP_CONFIG, DEFAULT_INDICATOR_SETTINGS } from '../config/appConfig';
+import { APP_CONFIG, DEFAULT_INDICATOR_SETTINGS, normalizeEndpointUrl, resolveEffectiveApiUrl } from '../config/appConfig';
 import { PwaLifecycleState } from '../hooks/usePwaLifecycle';
 import { liveBrokerClient } from '../services/broker/liveBrokerClient';
 import { DB_NAME, DB_SCHEMA_VERSION, indexedDbService } from '../services/storage';
@@ -65,6 +65,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [activeTab, setActiveTab] = useState<SettingsTab>('providers');
   const [apiUrlInput, setApiUrlInput] = useState(preferences.apiBaseUrlOverride);
   const [workerUrlInput, setWorkerUrlInput] = useState(preferences.workerBaseUrl);
+  const [endpointNotice, setEndpointNotice] = useState<string | null>(null);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const [brokerStatus, setBrokerStatus] = useState<BrokerConnectionStatus | null>(null);
   const [brokerChecking, setBrokerChecking] = useState(false);
@@ -88,22 +89,50 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   };
 
   useEffect(() => {
+    setApiUrlInput(preferences.apiBaseUrlOverride);
+    setWorkerUrlInput(preferences.workerBaseUrl);
+  }, [preferences.apiBaseUrlOverride, preferences.workerBaseUrl]);
+
+  useEffect(() => {
     void checkBroker();
     void indexedDbService.getStoreCounts().then(setStoreCounts).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preferences.apiBaseUrlOverride, isOnline]);
+  }, [preferences.apiBaseUrlOverride, preferences.workerBaseUrl, isOnline]);
 
   const handleSaveEndpoints = (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanApi = normalizeEndpointUrl(apiUrlInput);
+    const cleanWorker = normalizeEndpointUrl(workerUrlInput);
+    setApiUrlInput(cleanApi);
+    setWorkerUrlInput(cleanWorker);
+
     onUpdatePreferences({
-      apiBaseUrlOverride: apiUrlInput.trim(),
-      workerBaseUrl: workerUrlInput.trim().replace(/\/+$/, ''),
+      apiBaseUrlOverride: cleanApi,
+      workerBaseUrl: cleanWorker,
     });
+
+    if (!cleanApi && cleanWorker) {
+      setEndpointNotice(
+        `Saved! Worker-Only Mode active (${cleanWorker}). All available NSE/BSE quotes, charts, heatmap, scanner, signals & news will fetch automatically (Yahoo Finance delayed when Upstox secret is absent); unavailable feeds show status/DEMO.`
+      );
+    } else if (cleanApi && cleanWorker) {
+      setEndpointNotice(`Saved! Backend API (${cleanApi}) & Cloudflare Worker (${cleanWorker}) updated.`);
+    } else if (cleanApi) {
+      setEndpointNotice(`Saved! Backend API (${cleanApi}) updated.`);
+    } else {
+      setEndpointNotice('Cleared saved URLs. Configure a Cloudflare Worker URL or enable Preview DEMO Data.');
+    }
+
+    onRefreshHealth();
     window.setTimeout(() => {
-      onRefreshHealth();
       void checkBroker();
-    }, 60);
+    }, 50);
   };
+
+  const effectiveEndpoint = resolveEffectiveApiUrl(
+    preferences.apiBaseUrlOverride,
+    preferences.workerBaseUrl
+  );
 
   const handleExportBackup = async () => {
     try {
@@ -252,39 +281,45 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             title="Data Provider & Worker Endpoints"
             subtitle="API keys and broker tokens remain strictly on your Node.js Backend or Cloudflare Worker — never stored in browser or GitHub."
           >
-            <form onSubmit={handleSaveEndpoints} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <form onSubmit={handleSaveEndpoints} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="grid-auto-2">
                 <div>
                   <label htmlFor="api-url" style={{ display: 'block', fontWeight: 500, marginBottom: 4 }}>
-                    Node.js Backend API Base URL
+                    Node.js Backend API Base URL (Optional if Worker URL is set)
                   </label>
                   <input
                     id="api-url"
                     className="input mono"
-                    type="url"
-                    placeholder={APP_CONFIG.defaultApiBaseUrl}
+                    type="text"
+                    inputMode="url"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    placeholder="Leave blank for Worker-Only Mode (or http://localhost:4000)"
                     value={apiUrlInput}
                     onChange={(e) => setApiUrlInput(e.target.value)}
                   />
                   <small style={{ color: 'var(--text-muted)' }}>
-                    Default build URL: {APP_CONFIG.defaultApiBaseUrl || 'not set'}.
+                    Leave blank to run 100% through your Cloudflare Worker URL.
                   </small>
                 </div>
 
                 <div>
                   <label htmlFor="worker-url" style={{ display: 'block', fontWeight: 500, marginBottom: 4 }}>
-                    Cloudflare Worker URL (Option Chain, News RSS, Telegram)
+                    Cloudflare Worker URL (All-in-One: Yahoo Delayed, Upstox, Option Chain, RSS)
                   </label>
                   <input
                     id="worker-url"
                     className="input mono"
-                    type="url"
+                    type="text"
+                    inputMode="url"
+                    autoCapitalize="none"
+                    autoCorrect="off"
                     placeholder="https://imw-option-chain-worker.your-name.workers.dev"
                     value={workerUrlInput}
                     onChange={(e) => setWorkerUrlInput(e.target.value)}
                   />
                   <small style={{ color: 'var(--text-muted)' }}>
-                    Deploy <code>worker/option-chain-worker.js</code> with encrypted Worker Secrets.
+                    Works standalone without Backend API — auto-fetches Yahoo Finance delayed data if Upstox secret is not set.
                   </small>
                 </div>
               </div>
@@ -332,7 +367,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </button>
                 <button type="button" className="btn" onClick={onRefreshHealth} disabled={checkingHealth}>
                   <RefreshCw size={14} />
-                  Test Backend Health
+                  Test Active Endpoint
                 </button>
                 <button
                   type="button"
@@ -343,6 +378,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   {preferences.demoModeEnabled ? 'DEMO Mode: ON' : 'DEMO Mode: OFF'}
                 </button>
               </div>
+
+              <div className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                Active Endpoint: <strong>{effectiveEndpoint || 'None configured'}</strong> · Status:{' '}
+                <strong>{apiHealth.status}</strong>
+                {apiHealth.latencyMs !== null ? ` (${apiHealth.latencyMs}ms)` : ''}
+              </div>
+
+              {endpointNotice ? (
+                <div className="disclaimer-strip" role="status" style={{ fontSize: 12 }}>
+                  <span>{endpointNotice}</span>
+                </div>
+              ) : null}
             </form>
           </Card>
 

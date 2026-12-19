@@ -33,7 +33,7 @@ export const HeatmapPage: React.FC<HeatmapPageProps> = ({
     demoMode: preferences.demoModeEnabled,
     isOnline,
     activeProvider: preferences.activeProvider,
-    apiBaseUrlOverride: preferences.apiBaseUrlOverride,
+    apiBaseUrlOverride: preferences.apiBaseUrlOverride || preferences.workerBaseUrl,
   });
 
   const sectors = snapshot?.sectors || [];

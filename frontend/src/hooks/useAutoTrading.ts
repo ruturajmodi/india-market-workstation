@@ -112,7 +112,7 @@ export function useAutoTrading({
 
   useEffect(() => {
     void refreshBrokerStatus();
-  }, [refreshBrokerStatus, preferences.apiBaseUrlOverride]);
+  }, [refreshBrokerStatus, preferences.apiBaseUrlOverride, preferences.workerBaseUrl]);
 
   const todayStats = useMemo(
     () => computeTodayStats(positions, journal, orders),

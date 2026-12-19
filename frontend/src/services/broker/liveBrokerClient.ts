@@ -26,7 +26,7 @@ class LiveBrokerClient {
   private activeBrokerId: BrokerId = 'upstox';
 
   public setBaseUrl(url: string): void {
-    this.baseUrl = (url || APP_CONFIG.defaultApiBaseUrl).replace(/\/$/, '');
+    this.baseUrl = (url || '').trim().replace(/\/+$/, '');
   }
 
   public setActiveBroker(brokerId: BrokerId): void {

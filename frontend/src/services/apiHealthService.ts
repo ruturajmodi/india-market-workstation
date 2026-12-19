@@ -23,7 +23,7 @@ class ApiHealthService {
   private pollTimer: number | null = null;
 
   public setApiBaseUrl(url: string): void {
-    const normalized = (url || APP_CONFIG.defaultApiBaseUrl).replace(/\/$/, '');
+    const normalized = (url || '').trim().replace(/\/+$/, '');
     this.snapshot = {
       ...this.snapshot,
       apiBaseUrl: normalized,
@@ -49,7 +49,7 @@ class ApiHealthService {
         lastCheckedAt: nowIso,
         totalChecks,
         failedChecks: (this.snapshot.failedChecks || 0) + 1,
-        lastError: 'Backend API URL is empty. Configure VITE_API_BASE_URL or Settings.',
+        lastError: 'No Backend API or Cloudflare Worker URL set. Save your Cloudflare Worker URL in Settings to stream Yahoo Finance delayed data, or enable Preview DEMO Data.',
         providers: [],
       };
       this.notify();

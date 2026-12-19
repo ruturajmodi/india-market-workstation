@@ -38,7 +38,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
     demoMode: preferences.demoModeEnabled,
     isOnline,
     activeProvider: preferences.activeProvider,
-    apiBaseUrlOverride: preferences.apiBaseUrlOverride,
+    apiBaseUrlOverride: preferences.apiBaseUrlOverride || preferences.workerBaseUrl,
   });
 
   const rows: IndexTableRow[] = useMemo(() => {

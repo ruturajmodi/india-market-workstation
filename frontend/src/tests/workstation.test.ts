@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { normalizeEndpointUrl, resolveEffectiveApiUrl } from '../config/appConfig';
 import { getIndianMarketSession, NSE_HOLIDAYS } from '../config/marketHours';
 import { DEFAULT_SIGNAL_ENGINE_CONFIG } from '../config/strategyLibrary';
 import { DEFAULT_RISK_GUARD_STATE, DEFAULT_RISK_LIMITS } from '../config/tradingConfig';
@@ -1829,5 +1830,18 @@ describe('Phase 16 — Controlled Live Trading Preparation, 12-Point Live Valida
     });
     expect(submitted.accepted).toBe(true);
     expect(submitted.state).toBe('SUBMITTED');
+  });
+});
+describe('Worker-Only Endpoint Resolution & URL Normalization', () => {
+  it('normalizes pasted Worker/Backend URLs and routes Worker-Only Mode cleanly when Backend URL is blank', () => {
+    expect(normalizeEndpointUrl('imw-option-chain.test.workers.dev/')).toBe('https://imw-option-chain.test.workers.dev');
+    expect(normalizeEndpointUrl('  https://my-worker.workers.dev/// ')).toBe('https://my-worker.workers.dev');
+    expect(normalizeEndpointUrl('localhost:4000/')).toBe('http://localhost:4000');
+    expect(normalizeEndpointUrl('')).toBe('');
+
+    // Worker-Only Mode: empty backend URL + valid Worker URL -> resolves directly to Worker URL
+    expect(resolveEffectiveApiUrl('', 'imw-option-chain.test.workers.dev/')).toBe('https://imw-option-chain.test.workers.dev');
+    // Backend override takes precedence when explicitly entered
+    expect(resolveEffectiveApiUrl('https://api.example.com/', 'https://imw-option-chain.test.workers.dev')).toBe('https://api.example.com');
   });
 });

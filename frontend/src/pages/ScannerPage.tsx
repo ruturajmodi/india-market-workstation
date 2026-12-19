@@ -85,7 +85,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
     demoMode: preferences.demoModeEnabled,
     isOnline,
     activeProvider: preferences.activeProvider,
-    apiBaseUrlOverride: preferences.apiBaseUrlOverride,
+    apiBaseUrlOverride: preferences.apiBaseUrlOverride || preferences.workerBaseUrl,
   });
 
   // Step 1: Apply universe, sector, F&O, watchlist, price, volume, % move & search controls

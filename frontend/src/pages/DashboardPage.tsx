@@ -61,7 +61,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     demoMode: preferences.demoModeEnabled,
     isOnline,
     activeProvider: preferences.activeProvider,
-    apiBaseUrlOverride: preferences.apiBaseUrlOverride,
+    apiBaseUrlOverride: preferences.apiBaseUrlOverride || preferences.workerBaseUrl,
   });
 
   const handleToggleIndicator = (id: IndicatorId) => {

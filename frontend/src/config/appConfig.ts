@@ -11,7 +11,7 @@ import { NavItem } from '../types/navigation';
 export const APP_CONFIG = {
   appName: 'India Market Workstation',
   shortName: 'Market Desk',
-  version: '2.0.0',
+  version: '2.0.1',
   currentPhase: 17,
   timezone: 'Asia/Kolkata',
   dateFormat: 'DD-MM-YYYY',
@@ -27,6 +27,50 @@ export const APP_CONFIG = {
   },
   supportedTimeframes: ['1m', '3m', '5m', '15m', '30m', '1h', '4h', '1D', '1W', '1M'] as Timeframe[],
 } as const;
+
+/**
+ * Normalizes a user-entered Backend or Cloudflare Worker URL:
+ * - Trims whitespace
+ * - Auto-prepends http:// for localhost/127.0.0.1 or https:// for remote domains if protocol is omitted
+ * - Strips trailing slashes
+ */
+export function normalizeEndpointUrl(raw: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  let withProto = trimmed;
+  if (!/^https?:\/\//i.test(withProto)) {
+    const isLocal = /^(localhost|127\.0\.0\.1|192\.168\.|10\.)/i.test(withProto);
+    withProto = `${isLocal ? 'http' : 'https'}://${withProto}`;
+  }
+  return withProto.replace(/\/+$/, '');
+}
+
+/**
+ * Resolves the effective market/health API base URL:
+ * 1. Explicit Node.js Backend API Base URL (if provided)
+ * 2. Cloudflare Worker URL (enables full Worker-Only Mode with automatic Yahoo Finance fallback!)
+ * 3. Build-time VITE_API_BASE_URL (if set) or http://localhost:4000 ONLY when running on localhost
+ */
+export function resolveEffectiveApiUrl(apiBaseUrlOverride: string, workerBaseUrl: string): string {
+  const cleanApi = normalizeEndpointUrl(apiBaseUrlOverride);
+  if (cleanApi) return cleanApi;
+
+  const cleanWorker = normalizeEndpointUrl(workerBaseUrl);
+  if (cleanWorker) return cleanWorker;
+
+  const envUrl = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+  if (envUrl) return envUrl;
+
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1') {
+      return 'http://localhost:4000';
+    }
+    return '';
+  }
+
+  return APP_CONFIG.defaultApiBaseUrl;
+}
 
 export const DEFAULT_INDICATOR_SETTINGS: IndicatorSettings = {
   rsiPeriod: 14,

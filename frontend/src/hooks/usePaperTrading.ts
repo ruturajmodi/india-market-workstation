@@ -126,7 +126,7 @@ export function usePaperTrading({
 
   useEffect(() => {
     void checkBrokerStatus();
-  }, [checkBrokerStatus, preferences.apiBaseUrlOverride]);
+  }, [checkBrokerStatus, preferences.apiBaseUrlOverride, preferences.workerBaseUrl]);
 
   const refreshMarketPricesAndReconcile = useCallback(
     async (explicitSymbols: string[] = [], simulateTickJitter = false) => {

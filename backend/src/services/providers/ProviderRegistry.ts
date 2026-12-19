@@ -19,6 +19,13 @@ class ProviderRegistry {
     if (!found) {
       throw new Error(`Unknown market data provider: ${target}`);
     }
+    // Automatic delayed Yahoo Finance fallback when Upstox API credentials are not configured
+    if (found.id === 'upstox' && !found.isConfigured()) {
+      const yahoo = this.providers.get('yahoo');
+      if (yahoo && yahoo.isConfigured()) {
+        return yahoo;
+      }
+    }
     return found;
   }
 

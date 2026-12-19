@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Cloud, RefreshCw, Server, ShieldCheck } from 'lucide-react';
+import { normalizeEndpointUrl } from '../../config/appConfig';
 import { marketDataManager } from '../../services/marketData';
 import { OptionChainSourceMode, WorkerHealthStatus } from '../../types/options';
 import { Modal } from '../common/Modal';
@@ -37,7 +38,9 @@ export const OptionSourceModal: React.FC<OptionSourceModalProps> = ({
   const handleTestWorker = async () => {
     setTesting(true);
     try {
-      const res = await marketDataManager.checkWorkerHealth(draftWorkerUrl.trim());
+      const normalized = normalizeEndpointUrl(draftWorkerUrl);
+      setDraftWorkerUrl(normalized);
+      const res = await marketDataManager.checkWorkerHealth(normalized);
       setHealth(res);
     } finally {
       setTesting(false);
@@ -48,7 +51,7 @@ export const OptionSourceModal: React.FC<OptionSourceModalProps> = ({
     e.preventDefault();
     onSave({
       optionChainSource: draftMode,
-      workerBaseUrl: draftWorkerUrl.trim().replace(/\/+$/, ''),
+      workerBaseUrl: normalizeEndpointUrl(draftWorkerUrl),
     });
     onClose();
   };
@@ -60,7 +63,7 @@ export const OptionSourceModal: React.FC<OptionSourceModalProps> = ({
       onClose={onClose}
       size="md"
     >
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-secondary)' }}>
           Fetch live Option Chains for <strong>all 200+ NSE/BSE F&amp;O stocks &amp; indices</strong> from either your
           deployed <strong>Cloudflare Worker</strong> (<code>worker/option-chain-worker.js</code>) or your{' '}
@@ -85,7 +88,10 @@ export const OptionSourceModal: React.FC<OptionSourceModalProps> = ({
           <input
             id="worker-url-input"
             className="input mono"
-            type="url"
+            type="text"
+            inputMode="url"
+            autoCapitalize="none"
+            autoCorrect="off"
             placeholder="https://imw-option-chain-worker.your-name.workers.dev"
             value={draftWorkerUrl}
             onChange={(e) => setDraftWorkerUrl(e.target.value)}

@@ -159,7 +159,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
 
   useEffect(() => {
     void loadSymbolData(false);
-  }, [loadSymbolData, preferences.activeProvider, preferences.apiBaseUrlOverride]);
+  }, [loadSymbolData, preferences.activeProvider, preferences.apiBaseUrlOverride, preferences.workerBaseUrl]);
 
   useEffect(() => {
     let active = true;

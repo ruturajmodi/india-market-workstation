@@ -22,7 +22,7 @@ export class BackendProxyAdapter implements IMarketDataAdapter {
   }
 
   public setBaseUrl(url: string): void {
-    this.baseUrl = (url || APP_CONFIG.defaultApiBaseUrl).replace(/\/$/, '');
+    this.baseUrl = (url || '').trim().replace(/\/+$/, '');
   }
 
   public getBaseUrl(): string {
@@ -31,7 +31,7 @@ export class BackendProxyAdapter implements IMarketDataAdapter {
 
   private async fetchJson<T>(path: string): Promise<T> {
     if (!this.baseUrl) {
-      throw new Error('Backend API URL is not configured. Set it in Settings.');
+      throw new Error('No Backend API or Cloudflare Worker URL configured. Save your Worker URL in Settings (for free Yahoo Finance delayed data) or enable Preview DEMO Data.');
     }
 
     const controller = new AbortController();

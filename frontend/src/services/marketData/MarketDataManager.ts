@@ -45,7 +45,7 @@ class MarketDataManager {
     optionChainSource?: OptionChainSourceMode;
   }): void {
     if (options.apiBaseUrl !== undefined) {
-      this.adapter.setBaseUrl(options.apiBaseUrl || APP_CONFIG.defaultApiBaseUrl);
+      this.adapter.setBaseUrl(options.apiBaseUrl);
       this.cache.clear();
     }
     if (options.activeProvider) {

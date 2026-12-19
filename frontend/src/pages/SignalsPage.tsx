@@ -78,7 +78,7 @@ export const SignalsPage: React.FC<SignalsPageProps> = ({
     demoMode: preferences.demoModeEnabled,
     isOnline,
     activeProvider: preferences.activeProvider,
-    apiBaseUrlOverride: preferences.apiBaseUrlOverride,
+    apiBaseUrlOverride: preferences.apiBaseUrlOverride || preferences.workerBaseUrl,
   });
 
   const freshness = dataset?.freshness || (preferences.demoModeEnabled ? 'DEMO' : 'UNAVAILABLE');
