@@ -11,8 +11,8 @@ import { NavItem } from '../types/navigation';
 export const APP_CONFIG = {
   appName: 'India Market Workstation',
   shortName: 'Market Desk',
-  version: '1.0.0',
-  currentPhase: 9,
+  version: '1.1.0-phase10',
+  currentPhase: 10,
   timezone: 'Asia/Kolkata',
   dateFormat: 'DD-MM-YYYY',
   defaultApiBaseUrl: (import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000').replace(/\/$/, ''),
@@ -166,6 +166,13 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     shortLabel: 'Signals',
     phase: 4,
     description: 'Rule-based multi-strategy signal engine with transparent quality scoring and rejection logs.',
+  },
+  {
+    id: 'auto_trading',
+    label: 'Auto Trading',
+    shortLabel: 'Auto',
+    phase: 10,
+    description: 'Centralised multi-strategy automated trading controller, WAIT-policy priority queue & capital allocation.',
   },
   {
     id: 'positions',

@@ -8,6 +8,7 @@ import { usePwaLifecycle } from './hooks/usePwaLifecycle';
 import { indexedDbService } from './services/storage';
 import { AppShell } from './components/layout/AppShell';
 import { AnalyticsPage } from './pages/AnalyticsPage';
+import { AutoTradingPage } from './pages/AutoTradingPage';
 import { BacktestingPage } from './pages/BacktestingPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { HeatmapPage } from './pages/HeatmapPage';
@@ -185,6 +186,19 @@ export const App: React.FC = () => {
           onClearInitialUnderlying={() => setPendingOptionSymbol(null)}
           preferences={preferences}
           onUpdatePreferences={updatePreferences}
+          apiHealth={health}
+          isOnline={isOnline}
+          onNavigate={setActiveRoute}
+        />
+      );
+    }
+
+    if (activeRoute === 'auto_trading') {
+      return (
+        <AutoTradingPage
+          preferences={preferences}
+          onUpdatePreferences={updatePreferences}
+          sessionInfo={sessionInfo}
           apiHealth={health}
           isOnline={isOnline}
           onNavigate={setActiveRoute}

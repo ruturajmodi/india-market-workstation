@@ -2,6 +2,11 @@ import { openDB, DBSchema, IDBPDatabase } from 'idb';
 import { APP_CONFIG, DEFAULT_INDEX_CARDS } from '../../config/appConfig';
 import { ChartDrawingLine, FiiDiiDayEntry, IndexCardConfig, SavedCustomScan } from '../../types/market';
 import { StorageBackupPayload, WatchlistRecord } from '../../types/preferences';
+import {
+  AutoDailySessionCounter,
+  AutoExecutionRecord,
+  QueuedAutoSignal,
+} from '../../types/autoTrading';
 import { BacktestRunResult } from '../../types/backtesting';
 import { AlertRule, AlertTriggerLog } from '../../types/newsAlerts';
 import { SavedOptionStrategy } from '../../types/options';
@@ -10,7 +15,7 @@ import { PaperOrder, PaperPosition, TradeJournalEntry } from '../../types/tradin
 import { localStorageService } from './localStorageService';
 
 export const DB_NAME = 'india_market_workstation_db';
-export const DB_SCHEMA_VERSION = 8;
+export const DB_SCHEMA_VERSION = 9;
 
 interface WorkstationDB extends DBSchema {
   watchlists: {
@@ -68,6 +73,18 @@ interface WorkstationDB extends DBSchema {
   alertHistory: {
     key: string;
     value: AlertTriggerLog;
+  };
+  autoTradingQueue: {
+    key: string;
+    value: QueuedAutoSignal;
+  };
+  autoExecutionLog: {
+    key: string;
+    value: AutoExecutionRecord;
+  };
+  autoDailyStats: {
+    key: string;
+    value: AutoDailySessionCounter;
   };
   marketCache: {
     key: string;
@@ -135,6 +152,15 @@ function getDb(): Promise<IDBPDatabase<WorkstationDB>> {
         }
         if (!db.objectStoreNames.contains('alertHistory')) {
           db.createObjectStore('alertHistory', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('autoTradingQueue')) {
+          db.createObjectStore('autoTradingQueue', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('autoExecutionLog')) {
+          db.createObjectStore('autoExecutionLog', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('autoDailyStats')) {
+          db.createObjectStore('autoDailyStats', { keyPath: 'id' });
         }
         if (!db.objectStoreNames.contains('marketCache')) {
           db.createObjectStore('marketCache', { keyPath: 'cacheKey' });
@@ -295,6 +321,55 @@ export const indexedDbService = {
   async clearTradingSignals(): Promise<void> {
     const db = await getDb();
     await db.clear('tradingSignals');
+  },
+
+  // --- Phase 10 Auto Trading Queue, Execution History & Daily Counters ---
+  async getAutoTradingQueue(): Promise<QueuedAutoSignal[]> {
+    const db = await getDb();
+    const all = await db.getAll('autoTradingQueue');
+    return all.sort((a, b) => b.priorityScore - a.priorityScore);
+  },
+
+  async replaceAutoTradingQueue(items: QueuedAutoSignal[]): Promise<void> {
+    const db = await getDb();
+    const tx = db.transaction('autoTradingQueue', 'readwrite');
+    await tx.store.clear();
+    for (const item of items) {
+      await tx.store.put(item);
+    }
+    await tx.done;
+  },
+
+  async getAutoExecutionLog(): Promise<AutoExecutionRecord[]> {
+    const db = await getDb();
+    const all = await db.getAll('autoExecutionLog');
+    return all.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  },
+
+  async appendAutoExecutionRecords(records: AutoExecutionRecord[]): Promise<void> {
+    if (records.length === 0) return;
+    const db = await getDb();
+    const tx = db.transaction('autoExecutionLog', 'readwrite');
+    for (const r of records) {
+      await tx.store.put(r);
+    }
+    await tx.done;
+  },
+
+  async clearAutoExecutionLog(): Promise<void> {
+    const db = await getDb();
+    await db.clear('autoExecutionLog');
+  },
+
+  async getAutoDailyStats(): Promise<AutoDailySessionCounter[]> {
+    const db = await getDb();
+    const all = await db.getAll('autoDailyStats');
+    return all.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  },
+
+  async saveAutoDailyStat(stat: AutoDailySessionCounter): Promise<void> {
+    const db = await getDb();
+    await db.put('autoDailyStats', stat);
   },
 
   // --- Phase 8 Alerts & Trigger History ---
@@ -481,6 +556,9 @@ export const indexedDbService = {
       tradeJournal: await db.count('tradeJournal'),
       alerts: await db.count('alerts'),
       alertHistory: await db.count('alertHistory'),
+      autoTradingQueue: await db.count('autoTradingQueue'),
+      autoExecutionLog: await db.count('autoExecutionLog'),
+      autoDailyStats: await db.count('autoDailyStats'),
       marketCache: await db.count('marketCache'),
     };
   },
@@ -507,6 +585,9 @@ export const indexedDbService = {
         tradeJournal: await db.getAll('tradeJournal'),
         alerts: await db.getAll('alerts'),
         alertHistory: await db.getAll('alertHistory'),
+        autoTradingQueue: await db.getAll('autoTradingQueue'),
+        autoExecutionLog: await db.getAll('autoExecutionLog'),
+        autoDailyStats: await db.getAll('autoDailyStats'),
       },
     };
   },
@@ -538,6 +619,9 @@ export const indexedDbService = {
         'tradeJournal',
         'alerts',
         'alertHistory',
+        'autoTradingQueue',
+        'autoExecutionLog',
+        'autoDailyStats',
       ],
       'readwrite'
     );
@@ -642,6 +726,30 @@ export const indexedDbService = {
       for (const item of payload.stores.alerts) {
         if (item?.id) {
           await tx.objectStore('alerts').put(item);
+          restoredRecords += 1;
+        }
+      }
+    }
+    if (Array.isArray(payload.stores.autoTradingQueue)) {
+      for (const item of payload.stores.autoTradingQueue) {
+        if (item?.id) {
+          await tx.objectStore('autoTradingQueue').put(item);
+          restoredRecords += 1;
+        }
+      }
+    }
+    if (Array.isArray(payload.stores.autoExecutionLog)) {
+      for (const item of payload.stores.autoExecutionLog) {
+        if (item?.id) {
+          await tx.objectStore('autoExecutionLog').put(item);
+          restoredRecords += 1;
+        }
+      }
+    }
+    if (Array.isArray(payload.stores.autoDailyStats)) {
+      for (const item of payload.stores.autoDailyStats) {
+        if (item?.id) {
+          await tx.objectStore('autoDailyStats').put(item);
           restoredRecords += 1;
         }
       }

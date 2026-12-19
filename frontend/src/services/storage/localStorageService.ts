@@ -1,4 +1,5 @@
 import { APP_CONFIG, DEFAULT_INDICATOR_SETTINGS, DEFAULT_TOP_MOVER_PANELS } from '../../config/appConfig';
+import { DEFAULT_AUTO_CAPITAL_CONFIG } from '../../config/autoTradingConfig';
 import { DEFAULT_SIGNAL_ENGINE_CONFIG } from '../../config/strategyLibrary';
 import {
   DEFAULT_AUTO_PAPER_RULES,
@@ -30,6 +31,8 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   riskLimits: { ...DEFAULT_RISK_LIMITS },
   riskGuardState: { ...DEFAULT_RISK_GUARD_STATE },
   autoPaperRules: DEFAULT_AUTO_PAPER_RULES.map((r) => ({ ...r })),
+  autoTradingEnabled: false,
+  autoCapitalConfig: { ...DEFAULT_AUTO_CAPITAL_CONFIG },
   notificationPrefs: {
     inAppEnabled: true,
     browserEnabled: false,
@@ -83,7 +86,17 @@ export const localStorageService = {
           Array.isArray(parsed.autoPaperRules) && parsed.autoPaperRules.length === DEFAULT_AUTO_PAPER_RULES.length
             ? parsed.autoPaperRules
             : DEFAULT_AUTO_PAPER_RULES.map((r) => ({ ...r })),
-        notificationPrefs: {
+        autoCapitalConfig: {
+          ...DEFAULT_AUTO_CAPITAL_CONFIG,
+          ...(parsed.autoCapitalConfig || {}),
+          operatingPolicy: 'WAIT',
+        },
+        autoCapitalConfig: {
+        ...current.autoCapitalConfig,
+        ...(next.autoCapitalConfig || {}),
+        operatingPolicy: 'WAIT',
+      },
+      notificationPrefs: {
           ...DEFAULT_PREFERENCES.notificationPrefs,
           ...(parsed.notificationPrefs || {}),
         },
@@ -115,6 +128,11 @@ export const localStorageService = {
       riskGuardState: {
         ...current.riskGuardState,
         ...(next.riskGuardState || {}),
+      },
+      autoCapitalConfig: {
+        ...current.autoCapitalConfig,
+        ...(next.autoCapitalConfig || {}),
+        operatingPolicy: 'WAIT',
       },
       notificationPrefs: {
         ...current.notificationPrefs,

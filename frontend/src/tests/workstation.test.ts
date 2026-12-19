@@ -36,6 +36,13 @@ import {
   reconcilePaperBookWithPrices,
   validatePaperOrderRisk,
 } from '../utils/paperTradingEngine';
+import { DEFAULT_AUTO_CAPITAL_CONFIG } from '../config/autoTradingConfig';
+import {
+  capitalAllocationManager,
+  centralExecutionController,
+  dailyTradeLimitManager,
+  liveExecutionSafetyController,
+} from '../services/autoTrading';
 import { evaluateSignalEngine, roundToTick } from '../utils/signalEngine';
 
 function buildSyntheticUptrendCandles(count = 220, startPrice = 1000): NormalizedCandle[] {
@@ -357,5 +364,156 @@ describe('Phase 9C — Trading Safety, Risk Guards & Non-Repainting Backtest', (
     });
     expect(matches.length).toBe(1);
     expect(matches[0].symbol).toBe('RELIANCE');
+  });
+});
+describe('Phase 10 — Centralised Auto Trading Foundation & WAIT Policy', () => {
+  it('computes Available Capital = Total - Reserved - Other Reserves and rejects oversized min lots', () => {
+    const snap = capitalAllocationManager.computeSnapshot(
+      { ...DEFAULT_AUTO_CAPITAL_CONFIG, totalTradingCapital: 20000, otherRequiredReserves: 2000 },
+      [],
+      [],
+      0
+    );
+    expect(snap.totalCapital).toBe(20000);
+    expect(snap.availableCapitalForNewEntries).toBe(18000);
+    expect(snap.maxAllocationPerTradeRs).toBe(10000);
+    expect(snap.maxRiskPerTradeRs).toBe(200);
+
+    // Risk per unit = ₹10, max risk = ₹200 -> qty = 20 shares (cost ₹2,000 <= ₹10,000 allocation)
+    const eqSize = capitalAllocationManager.calculatePositionSize({
+      entryPrice: 100,
+      stopLoss: 90,
+      lotSize: 1,
+      config: DEFAULT_AUTO_CAPITAL_CONFIG,
+      snapshot: snap,
+    });
+    expect(eqSize.allowed).toBe(true);
+    expect(eqSize.quantity).toBe(20);
+
+    // Options lot size 75 with ₹10 premium risk = ₹750 > ₹200 max risk -> MUST reject instead of increasing risk
+    const optRejected = capitalAllocationManager.calculatePositionSize({
+      entryPrice: 120,
+      stopLoss: 110,
+      lotSize: 75,
+      config: DEFAULT_AUTO_CAPITAL_CONFIG,
+      snapshot: snap,
+    });
+    expect(optRejected.allowed).toBe(false);
+    expect(optRejected.quantity).toBe(0);
+  });
+
+  it('enforces WAIT policy: stronger new signal queues and NEVER replaces an active open trade', () => {
+    const dataset = buildDemoScannerDataset('5m');
+    const openSession = getIndianMarketSession(new Date('2026-12-18T05:00:00Z'));
+    const signals = evaluateSignalEngine({
+      items: dataset.items.slice(0, 15),
+      timeframe: '5m',
+      benchmarkChangePercent: dataset.benchmarkChangePercent,
+      sessionInfo: openSession,
+      config: DEFAULT_SIGNAL_ENGINE_CONFIG,
+      isDemoMode: true,
+    }).filter((s) => s.status === 'CONFIRMED');
+
+    const richConfig = {
+      ...DEFAULT_AUTO_CAPITAL_CONFIG,
+      totalTradingCapital: 500000,
+      maxRiskPctPerTrade: 2,
+      maxSimultaneousPositions: 1,
+      maxDailyCompletedEntries: 3,
+    };
+
+    // Cycle 1: No open trade -> executes AT MOST 1 highest-priority signal
+    const cycle1 = centralExecutionController.executeCycle({
+      candidateSignals: signals,
+      existingQueue: [],
+      positions: [],
+      orders: [],
+      journal: [],
+      autoCapitalConfig: richConfig,
+      riskLimits: DEFAULT_RISK_LIMITS,
+      riskGuard: DEFAULT_RISK_GUARD_STATE,
+      sessionInfo: openSession,
+      tradingMode: 'PAPER',
+      liveBrokerAuthorized: false,
+      brokerStatus: null,
+      isDemoMode: true,
+    });
+
+    if (cycle1.newPositions.length === 1) {
+      const opened = cycle1.newPositions[0];
+
+      // Cycle 2: While 1 position is open, pass a stronger signal (qualityScore = 99)
+      const strongerSignal = {
+        ...signals[0],
+        id: 'sig-stronger-99',
+        dedupKey: 'STRONGER:TEST:BULLISH:5m',
+        symbol: opened.symbol === 'TCS' ? 'INFY' : 'TCS',
+        qualityScore: 99,
+        rrT1: 3.0,
+      };
+
+      const cycle2 = centralExecutionController.executeCycle({
+        candidateSignals: [strongerSignal],
+        existingQueue: cycle1.nextQueue,
+        positions: cycle1.newPositions,
+        orders: cycle1.newOrders,
+        journal: [],
+        autoCapitalConfig: richConfig,
+        riskLimits: DEFAULT_RISK_LIMITS,
+        riskGuard: DEFAULT_RISK_GUARD_STATE,
+        sessionInfo: openSession,
+        tradingMode: 'PAPER',
+        liveBrokerAuthorized: false,
+        brokerStatus: null,
+        isDemoMode: true,
+      });
+
+      // WAIT policy verified: 0 new executions, existing position untouched, stronger signal queued
+      expect(cycle2.newOrders.length).toBe(0);
+      expect(cycle2.newPositions.length).toBe(0);
+      expect(cycle2.nextQueue.some((q) => q.symbol === strongerSignal.symbol && q.lifecycleState === 'WAITING_POSITION_CLOSE')).toBe(true);
+    }
+  });
+
+  it('enforces global daily trade limit (3) and locks automated live execution in Phase 10', () => {
+    const now = new Date('2026-12-18T05:30:00Z');
+    const filledOrders = [1, 2, 3].map((i) => ({
+      id: `ord-${i}`,
+      clientOrderId: `CID-${i}`,
+      symbol: `SYM${i}`,
+      side: 'BUY' as const,
+      orderType: 'MARKET' as const,
+      product: 'INTRADAY' as const,
+      quantity: 10,
+      requestedPrice: 100,
+      filledPrice: 100,
+      slippageApplied: 0,
+      stopLoss: 95,
+      target1: 110,
+      target2: 115,
+      target3: 120,
+      trailingSlEnabled: true,
+      strategyName: 'VWAP Breakout',
+      timeframe: '5m' as const,
+      source: 'AUTO_PAPER' as const,
+      status: 'FILLED' as const,
+      createdAt: now.toISOString(),
+      updatedAt: now.toISOString(),
+      filledAt: now.toISOString(),
+    }));
+
+    const counter = dailyTradeLimitManager.computeTodayCounter(
+      DEFAULT_AUTO_CAPITAL_CONFIG,
+      filledOrders,
+      [],
+      now
+    );
+    expect(counter.globalCompletedEntries).toBe(3);
+    expect(counter.remainingDailySlots).toBe(0);
+    expect(dailyTradeLimitManager.canAcceptNewEntry(counter).allowed).toBe(false);
+
+    const safety = liveExecutionSafetyController.evaluateExecutionMode('LIVE', true, null);
+    expect(safety.effectiveMode).toBe('PAPER');
+    expect(safety.liveBlocked).toBe(true);
   });
 });

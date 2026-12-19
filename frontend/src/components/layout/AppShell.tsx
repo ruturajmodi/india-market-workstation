@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Activity,
   BarChart3,
+  Bot,
   Briefcase,
   CandlestickChart,
   ChevronLeft,
@@ -33,6 +34,7 @@ const ROUTE_ICONS: Record<NavRouteId, React.ReactNode> = {
   scanner: <Filter size={17} />,
   analysis: <CandlestickChart size={17} />,
   signals: <Activity size={17} />,
+  auto_trading: <Bot size={17} />,
   positions: <Briefcase size={17} />,
   options: <Layers size={17} />,
   backtesting: <FlaskConical size={17} />,
@@ -179,7 +181,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           onClick={() => setMobileMenuOpen((v) => !v)}
         >
           <Menu size={17} />
-          <span>All (12)</span>
+          <span>All (13)</span>
         </button>
       </nav>
 

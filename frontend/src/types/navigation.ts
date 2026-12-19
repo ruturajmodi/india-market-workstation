@@ -5,6 +5,7 @@ export type NavRouteId =
   | 'scanner'
   | 'analysis'
   | 'signals'
+  | 'auto_trading'
   | 'positions'
   | 'options'
   | 'backtesting'

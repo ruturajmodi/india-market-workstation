@@ -9,6 +9,12 @@ import {
   Timeframe,
   TopMoverPanelConfig,
 } from './market';
+import {
+  AutoCapitalConfig,
+  AutoDailySessionCounter,
+  AutoExecutionRecord,
+  QueuedAutoSignal,
+} from './autoTrading';
 import { BacktestRunResult } from './backtesting';
 import { AlertRule, AlertTriggerLog, NotificationPreferences } from './newsAlerts';
 import { OptionChainSourceMode, SavedOptionStrategy } from './options';
@@ -43,6 +49,8 @@ export interface UserPreferences {
   riskLimits: RiskLimitsConfig;
   riskGuardState: RiskGuardState;
   autoPaperRules: AutoPaperStrategyRule[];
+  autoTradingEnabled: boolean;
+  autoCapitalConfig: AutoCapitalConfig;
   notificationPrefs: NotificationPreferences;
   demoModeEnabled: boolean;
   tradingMode: TradingMode;
@@ -76,5 +84,8 @@ export interface StorageBackupPayload {
     tradeJournal: TradeJournalEntry[];
     alerts: AlertRule[];
     alertHistory?: AlertTriggerLog[];
+    autoTradingQueue?: QueuedAutoSignal[];
+    autoExecutionLog?: AutoExecutionRecord[];
+    autoDailyStats?: AutoDailySessionCounter[];
   };
 }
