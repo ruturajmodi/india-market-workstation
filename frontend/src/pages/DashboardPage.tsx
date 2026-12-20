@@ -10,6 +10,7 @@ import {
 } from '../types/market';
 import { NavRouteId } from '../types/navigation';
 import { UserPreferences } from '../types/preferences';
+import { LivePriceTick } from '../utils/liveCandleEngine';
 import { generateRuleBasedCommentary } from '../utils/marketCommentary';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { FiiDiiPanel } from '../components/dashboard/FiiDiiPanel';
