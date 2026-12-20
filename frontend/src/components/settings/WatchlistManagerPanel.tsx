@@ -9,6 +9,7 @@ export const WatchlistManagerPanel: React.FC = () => {
   const [watchlists, setWatchlists] = useState<WatchlistRecord[]>([]);
   const [newName, setNewName] = useState('');
   const [symbolInputs, setSymbolInputs] = useState<Record<string, string>>({});
+  const [wlNotice, setWlNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     await indexedDbService.initialize();
@@ -36,12 +37,20 @@ export const WatchlistManagerPanel: React.FC = () => {
 
   const handleAddSymbol = async (wl: WatchlistRecord) => {
     const sym = (symbolInputs[wl.id] || '').trim().toUpperCase();
-    if (!sym || wl.symbols.includes(sym)) return;
+    if (!sym) {
+      setWlNotice('Enter a stock or index symbol first.');
+      return;
+    }
+    if (wl.symbols.includes(sym)) {
+      setWlNotice(`${sym} is already in "${wl.name}".`);
+      return;
+    }
     await indexedDbService.saveWatchlist({
       ...wl,
       symbols: [...wl.symbols, sym],
     });
     setSymbolInputs((prev) => ({ ...prev, [wl.id]: '' }));
+    setWlNotice(`Added ${sym} to "${wl.name}".`);
     await load();
   };
 
@@ -64,7 +73,7 @@ export const WatchlistManagerPanel: React.FC = () => {
       subtitle="Custom watchlists sync directly with Heatmap, Stock Scanner, F&O Picker, and Stock Analysis via IndexedDB."
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <form onSubmit={(e) => void handleCreate(e)} style={{ display: 'flex', gap: 8, maxWidth: 420 }}>
+        <form noValidate onSubmit={(e) => void handleCreate(e)} style={{ display: 'flex', gap: 8, maxWidth: 420 }}>
           <input
             className="input"
             placeholder="New watchlist name (e.g. Swing Leaders)..."
@@ -76,6 +85,12 @@ export const WatchlistManagerPanel: React.FC = () => {
             <Plus size={14} /> Create
           </button>
         </form>
+
+        {wlNotice ? (
+          <div className="disclaimer-strip" role="status" style={{ fontSize: 12 }}>
+            <span>{wlNotice}</span>
+          </div>
+        ) : null}
 
         <datalist id="wl-all-symbols">
           <option value="NIFTY 50" />
@@ -108,7 +123,14 @@ export const WatchlistManagerPanel: React.FC = () => {
                 ) : null}
               </div>
 
-              <div style={{ display: 'flex', gap: 6 }}>
+              <form
+                noValidate
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleAddSymbol(wl);
+                }}
+                style={{ display: 'flex', gap: 6 }}
+              >
                 <input
                   className="input mono"
                   style={{ padding: '4px 8px', fontSize: 12 }}
@@ -117,10 +139,10 @@ export const WatchlistManagerPanel: React.FC = () => {
                   value={symbolInputs[wl.id] || ''}
                   onChange={(e) => setSymbolInputs((prev) => ({ ...prev, [wl.id]: e.target.value }))}
                 />
-                <button type="button" className="btn btn-sm" onClick={() => void handleAddSymbol(wl)}>
+                <button type="submit" className="btn btn-sm">
                   + Add
                 </button>
-              </div>
+              </form>
 
               <div className="drawing-chips-row">
                 {wl.symbols.length === 0 ? (

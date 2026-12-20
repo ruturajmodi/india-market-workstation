@@ -85,26 +85,26 @@ export const ModifyExitModal: React.FC<ModifyExitModalProps> = ({
       size="sm"
     >
       {mode === 'MODIFY' ? (
-        <form onSubmit={(e) => void handleModifySubmit(e)} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <form noValidate onSubmit={(e) => void handleModifySubmit(e)} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             Avg Entry: ₹{position.averageEntry.toFixed(2)} · LTP: ₹{(currentLtp || position.lastPrice).toFixed(2)}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <div className="control-field">
               <label>Stop-Loss (₹)</label>
-              <input className="input mono" type="number" step="0.05" value={slStr} onChange={(e) => setSlStr(e.target.value)} required />
+              <input className="input mono" type="number" step="any" value={slStr} onChange={(e) => setSlStr(e.target.value)} required />
             </div>
             <div className="control-field">
               <label>Target 1 (₹)</label>
-              <input className="input mono" type="number" step="0.05" value={t1Str} onChange={(e) => setT1Str(e.target.value)} required />
+              <input className="input mono" type="number" step="any" value={t1Str} onChange={(e) => setT1Str(e.target.value)} required />
             </div>
             <div className="control-field">
               <label>Target 2 (₹)</label>
-              <input className="input mono" type="number" step="0.05" value={t2Str} onChange={(e) => setT2Str(e.target.value)} required />
+              <input className="input mono" type="number" step="any" value={t2Str} onChange={(e) => setT2Str(e.target.value)} required />
             </div>
             <div className="control-field">
               <label>Target 3 (₹)</label>
-              <input className="input mono" type="number" step="0.05" value={t3Str} onChange={(e) => setT3Str(e.target.value)} required />
+              <input className="input mono" type="number" step="any" value={t3Str} onChange={(e) => setT3Str(e.target.value)} required />
             </div>
           </div>
 
@@ -123,7 +123,7 @@ export const ModifyExitModal: React.FC<ModifyExitModalProps> = ({
           </div>
         </form>
       ) : (
-        <form onSubmit={(e) => void handleExitSubmit(e)} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <form noValidate onSubmit={(e) => void handleExitSubmit(e)} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {[25, 50, 75, 100].map((pct) => {
               const q = pct === 100 ? position.openQuantity : Math.max(1, Math.floor((position.openQuantity * pct) / 100));
@@ -158,7 +158,7 @@ export const ModifyExitModal: React.FC<ModifyExitModalProps> = ({
               <input
                 className="input mono"
                 type="number"
-                step="0.05"
+                step="any"
                 value={exitPriceStr}
                 onChange={(e) => setExitPriceStr(e.target.value)}
                 required

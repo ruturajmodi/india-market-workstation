@@ -71,6 +71,7 @@ export const FiiDiiPanel: React.FC<FiiDiiPanelProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isoDate || !isoDate.includes('-')) return;
     const fb = Number(fiiBuy) || 0;
     const fs = Number(fiiSell) || 0;
     const db = Number(diiBuy) || 0;
@@ -232,7 +233,7 @@ export const FiiDiiPanel: React.FC<FiiDiiPanelProps> = ({
       </Card>
 
       <Modal isOpen={modalOpen} title="Log Official NSE FII/DII EOD Data" onClose={() => setModalOpen(false)} size="sm">
-        <form onSubmit={(e) => void handleSubmit(e)} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <form noValidate onSubmit={(e) => void handleSubmit(e)} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>
             Enter official NSE provisional cash values (₹ Crore). Stored persistently in IndexedDB and clearly tagged as{' '}
             <strong>VERIFIED EOD LOG</strong>.
@@ -244,21 +245,21 @@ export const FiiDiiPanel: React.FC<FiiDiiPanelProps> = ({
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 500, marginBottom: 4 }}>FII Buy (₹ Cr)</label>
-              <input className="input mono" type="number" step="0.01" value={fiiBuy} onChange={(e) => setFiiBuy(e.target.value)} required />
+              <input className="input mono" type="number" step="any" value={fiiBuy} onChange={(e) => setFiiBuy(e.target.value)} required />
             </div>
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 500, marginBottom: 4 }}>FII Sell (₹ Cr)</label>
-              <input className="input mono" type="number" step="0.01" value={fiiSell} onChange={(e) => setFiiSell(e.target.value)} required />
+              <input className="input mono" type="number" step="any" value={fiiSell} onChange={(e) => setFiiSell(e.target.value)} required />
             </div>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 500, marginBottom: 4 }}>DII Buy (₹ Cr)</label>
-              <input className="input mono" type="number" step="0.01" value={diiBuy} onChange={(e) => setDiiBuy(e.target.value)} required />
+              <input className="input mono" type="number" step="any" value={diiBuy} onChange={(e) => setDiiBuy(e.target.value)} required />
             </div>
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 500, marginBottom: 4 }}>DII Sell (₹ Cr)</label>
-              <input className="input mono" type="number" step="0.01" value={diiSell} onChange={(e) => setDiiSell(e.target.value)} required />
+              <input className="input mono" type="number" step="any" value={diiSell} onChange={(e) => setDiiSell(e.target.value)} required />
             </div>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>

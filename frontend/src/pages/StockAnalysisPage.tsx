@@ -1030,7 +1030,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
             })}
           </div>
 
-          <form onSubmit={(e) => void handleCreateWatchlist(e)} style={{ display: 'flex', gap: 8 }}>
+          <form noValidate onSubmit={(e) => void handleCreateWatchlist(e)} style={{ display: 'flex', gap: 8 }}>
             <input
               className="input"
               placeholder="New watchlist name..."

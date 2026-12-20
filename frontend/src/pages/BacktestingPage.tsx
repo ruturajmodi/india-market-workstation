@@ -184,9 +184,13 @@ export const BacktestingPage: React.FC<BacktestingPageProps> = ({
                 type="button"
                 className="btn btn-sm btn-primary"
                 onClick={async () => {
-                  await indexedDbService.saveBacktestRun(currentResult);
-                  await loadSavedRuns();
-                  onInspectInAnalytics(currentResult.id);
+                  try {
+                    await indexedDbService.saveBacktestRun(currentResult);
+                    await loadSavedRuns();
+                    onInspectInAnalytics(currentResult.id);
+                  } catch (err) {
+                    setSaveNotice(err instanceof Error ? err.message : 'Unable to save run before opening Analytics.');
+                  }
                 }}
               >
                 <BarChart3 size={13} />

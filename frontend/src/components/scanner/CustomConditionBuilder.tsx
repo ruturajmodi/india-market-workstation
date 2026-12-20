@@ -88,7 +88,7 @@ export const CustomConditionBuilder: React.FC<CustomConditionBuilderProps> = ({
           </div>
         </div>
 
-        <form onSubmit={(e) => void handleSavePreset(e)} style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <form noValidate onSubmit={(e) => void handleSavePreset(e)} style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <input
             className="input"
             style={{ width: 170, padding: '4px 8px', fontSize: 12 }}
@@ -103,7 +103,7 @@ export const CustomConditionBuilder: React.FC<CustomConditionBuilderProps> = ({
         </form>
       </div>
 
-      <form onSubmit={handleAdd} className="custom-cond-form">
+      <form noValidate onSubmit={handleAdd} className="custom-cond-form">
         <select
           className="select"
           value={metric}
@@ -132,7 +132,7 @@ export const CustomConditionBuilder: React.FC<CustomConditionBuilderProps> = ({
         <input
           className="input mono"
           type="number"
-          step="0.05"
+          step="any"
           value={valueStr}
           onChange={(e) => setValueStr(e.target.value)}
           required

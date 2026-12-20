@@ -433,7 +433,7 @@ export const OptionsStrategyBuilder: React.FC<OptionsStrategyBuilderProps> = ({
                     <input
                       className="input mono"
                       type="number"
-                      step="0.05"
+                      step="any"
                       min={0.05}
                       value={leg.premium}
                       onChange={(e) => updateLeg(leg.id, { premium: Math.max(0.05, Number(e.target.value) || 0.05) })}
@@ -455,7 +455,7 @@ export const OptionsStrategyBuilder: React.FC<OptionsStrategyBuilderProps> = ({
 
           {/* Save / Load Custom Strategies */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
-            <form onSubmit={(e) => void handleSave(e)} style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <form noValidate onSubmit={(e) => void handleSave(e)} style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <input
                 className="input"
                 style={{ width: 200, padding: '5px 8px', fontSize: 12 }}

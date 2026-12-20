@@ -106,16 +106,18 @@ export class YahooProvider implements IBackendMarketProvider {
   }
 
   private async fetchChart(yahooSymbol: string, interval: string, range: string): Promise<YahooChartResult> {
-    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
+    const queryPath = `/v8/finance/chart/${encodeURIComponent(
       yahooSymbol
     )}?interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(range)}`;
+    const headers = {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      Accept: 'application/json',
+    };
 
-    const response = await fetch(url, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; IndiaMarketWorkstation/0.2)',
-        Accept: 'application/json',
-      },
-    });
+    let response = await fetch(`https://query1.finance.yahoo.com${queryPath}`, { headers });
+    if (!response.ok && (response.status === 429 || response.status >= 500)) {
+      response = await fetch(`https://query2.finance.yahoo.com${queryPath}`, { headers });
+    }
 
     if (!response.ok) {
       const msg = `Yahoo Finance chart HTTP ${response.status} for ${yahooSymbol}`;

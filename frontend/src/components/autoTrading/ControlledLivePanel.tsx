@@ -160,6 +160,19 @@ export const ControlledLivePanel: React.FC<ControlledLivePanelProps> = ({
     void loadPersisted();
   }, [loadPersisted]);
 
+  useEffect(() => {
+    setActivationPhrase(liveConfig.activationPhraseConfirmed ? 'ENABLE LIVE' : '');
+  }, [liveConfig.activationPhraseConfirmed, liveConfig.enabled]);
+
+  useEffect(() => {
+    if (!topQueued) return;
+    setTestSymbol(topQueued.symbol);
+    setTestSide(topQueued.direction === 'BEARISH' ? 'SELL' : 'BUY');
+    setTestQty(String(topQueued.estimatedQuantity || 1));
+    setTestEntry(String(topQueued.entryPrice));
+    setTestSl(String(topQueued.stopLoss));
+  }, [topQueued?.id]);
+
   const patchLive = (p: Partial<LiveModeConfig>) => {
     onChangeLiveConfig({ ...liveConfig, ...p });
   };
@@ -932,8 +945,13 @@ export const ControlledLivePanel: React.FC<ControlledLivePanelProps> = ({
                 type="button"
                 className="btn btn-sm"
                 onClick={async () => {
-                  await indexedDbService.clearLiveExecutionLog();
-                  setLiveHistory([]);
+                  try {
+                    await indexedDbService.clearLiveExecutionLog();
+                    setLiveHistory([]);
+                    setStatusMessage('Controlled live execution history cleared.');
+                  } catch (err) {
+                    setStatusMessage(err instanceof Error ? err.message : 'Unable to clear live history.');
+                  }
                 }}
               >
                 <Trash2 size={12} /> Clear

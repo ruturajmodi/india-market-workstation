@@ -248,7 +248,7 @@ export const RiskManagementPanel: React.FC<RiskManagementPanelProps> = ({
             </div>
 
             {guard.dailyLocked && !guard.manualOverrideActive ? (
-              <form onSubmit={handleApplyManualOverride} style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+              <form noValidate onSubmit={handleApplyManualOverride} style={{ display: 'flex', gap: 6, marginTop: 4 }}>
                 <input
                   className="input"
                   placeholder="Enter explicit override reason..."

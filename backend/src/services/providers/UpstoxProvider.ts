@@ -93,6 +93,7 @@ export class UpstoxProvider implements IBackendMarketProvider {
   private getHeaders(): Record<string, string> {
     return {
       Accept: 'application/json',
+      'Content-Type': 'application/json',
       Authorization: `Bearer ${serverConfig.upstox.accessToken}`,
     };
   }

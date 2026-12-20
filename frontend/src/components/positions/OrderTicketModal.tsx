@@ -227,7 +227,7 @@ export const OrderTicketModal: React.FC<OrderTicketModalProps> = ({
 
   return (
     <Modal isOpen={isOpen} title="Paper Trading Order Ticket" onClose={onClose} size="md">
-      <form onSubmit={(e) => void handleSubmit(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <form noValidate onSubmit={(e) => void handleSubmit(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', gap: 6 }}>
             <button
@@ -254,7 +254,7 @@ export const OrderTicketModal: React.FC<OrderTicketModalProps> = ({
           <StatusBadge label="PAPER ACCOUNT ONLY" tone="info" />
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr 1fr', gap: 8 }}>
+        <div className="order-top-grid" >
           <div className="control-field">
             <label>Symbol (NSE)</label>
             <select
@@ -306,7 +306,7 @@ export const OrderTicketModal: React.FC<OrderTicketModalProps> = ({
             <input
               className="input mono"
               type="number"
-              step="0.05"
+              step="any"
               value={marketPriceStr}
               onChange={(e) => setMarketPriceStr(e.target.value)}
               required
@@ -319,7 +319,7 @@ export const OrderTicketModal: React.FC<OrderTicketModalProps> = ({
               <input
                 className="input mono"
                 type="number"
-                step="0.05"
+                step="any"
                 value={limitPriceStr}
                 onChange={(e) => setLimitPriceStr(e.target.value)}
                 required
@@ -333,7 +333,7 @@ export const OrderTicketModal: React.FC<OrderTicketModalProps> = ({
               <input
                 className="input mono"
                 type="number"
-                step="0.05"
+                step="any"
                 value={triggerPriceStr}
                 onChange={(e) => setTriggerPriceStr(e.target.value)}
                 required
@@ -372,7 +372,7 @@ export const OrderTicketModal: React.FC<OrderTicketModalProps> = ({
             <input
               className="input mono"
               type="number"
-              step="0.05"
+              step="any"
               value={slStr}
               onChange={(e) => setSlStr(e.target.value)}
               required
@@ -383,7 +383,7 @@ export const OrderTicketModal: React.FC<OrderTicketModalProps> = ({
             <input
               className="input mono"
               type="number"
-              step="0.05"
+              step="any"
               value={t1Str}
               onChange={(e) => setT1Str(e.target.value)}
               required
@@ -394,7 +394,7 @@ export const OrderTicketModal: React.FC<OrderTicketModalProps> = ({
             <input
               className="input mono"
               type="number"
-              step="0.05"
+              step="any"
               value={t2Str}
               onChange={(e) => setT2Str(e.target.value)}
               required
@@ -405,7 +405,7 @@ export const OrderTicketModal: React.FC<OrderTicketModalProps> = ({
             <input
               className="input mono"
               type="number"
-              step="0.05"
+              step="any"
               value={t3Str}
               onChange={(e) => setT3Str(e.target.value)}
               required

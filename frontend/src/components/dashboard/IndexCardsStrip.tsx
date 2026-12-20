@@ -235,7 +235,7 @@ export const IndexCardsStrip: React.FC<IndexCardsStripProps> = ({
 
       <Modal isOpen={manageOpen} title="Customize Index Cards" onClose={() => setManageOpen(false)} size="md">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <form onSubmit={handleAddCard} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 90px auto', gap: 8 }}>
+          <form noValidate onSubmit={handleAddCard} className="index-add-form" >
             <input
               className="input"
               placeholder="Symbol (e.g. NIFTY IT)"

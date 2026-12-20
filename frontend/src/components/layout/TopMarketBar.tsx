@@ -105,7 +105,7 @@ export const TopMarketBar: React.FC<TopMarketBarProps> = ({
           title="Check backend & provider status"
           aria-label="Check backend and provider status"
         >
-          <RefreshCw size={15} />
+          <RefreshCw size={15} className={checkingHealth ? 'icon-spin' : undefined} />
         </button>
 
         <button

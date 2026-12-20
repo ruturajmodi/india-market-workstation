@@ -904,7 +904,7 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
       {/* Interactive Horizontal Price-Level Drawing Toolbar */}
       {showAnalysisTools && showDrawingsBar && onAddDrawing ? (
         <div className="drawing-toolbar">
-          <form onSubmit={(e) => void handleAddDrawingSubmit(e)} className="drawing-form">
+          <form noValidate onSubmit={(e) => void handleAddDrawingSubmit(e)} className="drawing-form">
             <select
               className="select"
               style={{ width: 122, padding: '5px 8px', fontSize: 12 }}
@@ -921,7 +921,7 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
               className="input mono"
               style={{ width: 118, padding: '5px 8px', fontSize: 12 }}
               type="number"
-              step="0.05"
+              step="any"
               placeholder={latestClose ? `₹${latestClose.toFixed(2)}` : 'Price ₹'}
               value={drawPrice}
               onChange={(e) => setDrawPrice(e.target.value)}
@@ -1047,7 +1047,7 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
         onClose={() => setSettingsOpen(false)}
         size="sm"
       >
-        <form onSubmit={handleSaveSettings} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <form noValidate onSubmit={handleSaveSettings} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 500, marginBottom: 4 }}>RSI Period</label>
@@ -1091,7 +1091,7 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
               <input
                 className="input mono"
                 type="number"
-                step="0.1"
+                step="any"
                 min={0.5}
                 max={10}
                 value={draftSettings.supertrendMultiplier}
@@ -1120,7 +1120,7 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
               <input
                 className="input mono"
                 type="number"
-                step="0.1"
+                step="any"
                 min={0.5}
                 max={5}
                 value={draftSettings.bbStdDev}

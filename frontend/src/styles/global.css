@@ -2708,3 +2708,42 @@ textarea {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* =========================================================
+   v2.0.3 — RESPONSIVE FORM GRIDS & BUTTON FEEDBACK POLISH
+   ========================================================= */
+@keyframes imw-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.icon-spin {
+  animation: imw-spin 0.9s linear infinite;
+}
+
+.index-add-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr 90px auto;
+  gap: 8px;
+}
+
+.order-top-grid {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr;
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .index-add-form {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .order-top-grid {
+    grid-template-columns: 1fr;
+  }
+}

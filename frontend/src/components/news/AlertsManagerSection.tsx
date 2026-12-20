@@ -249,7 +249,7 @@ export const AlertsManagerSection: React.FC<AlertsManagerSectionProps> = ({
           </button>
         }
       >
-        <form onSubmit={(e) => void handleCreate(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <form noValidate onSubmit={(e) => void handleCreate(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="scanner-controls-grid">
             <div className="control-field">
               <label>Alert Type (9 Supported)</label>
@@ -307,7 +307,7 @@ export const AlertsManagerSection: React.FC<AlertsManagerSectionProps> = ({
                 <input
                   className="input mono"
                   type="number"
-                  step="0.05"
+                  step="any"
                   value={thresholdStr}
                   onChange={(e) => setThresholdStr(e.target.value)}
                 />

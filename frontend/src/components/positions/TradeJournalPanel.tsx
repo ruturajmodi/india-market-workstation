@@ -208,7 +208,7 @@ export const TradeJournalPanel: React.FC<TradeJournalPanelProps> = ({
         size="md"
       >
         {selectedEntry ? (
-          <form onSubmit={(e) => void handleSave(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <form noValidate onSubmit={(e) => void handleSave(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="grid-auto-2">
               <div className="commentary-item mono" style={{ fontSize: 12 }}>
                 <div className="kv-row">
