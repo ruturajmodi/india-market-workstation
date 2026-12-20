@@ -250,7 +250,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     { id: 'charts_notifications', label: 'Charts, Theme & Notifications' },
     { id: 'backup_version', label: 'Backup, Export & Version' },
     { id: 'api_health', label: 'API Health Monitor' },
-    { id: 'qa_suite', label: 'Final QA & 16 Scenarios (v2.0)' },
+    { id: 'qa_suite', label: 'Final QA & 16 Scenarios' },
     { id: 'diagnostics', label: 'System Diagnostics' },
   ];
 
@@ -365,8 +365,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <button type="submit" className="btn btn-primary">
                   Save Endpoints
                 </button>
-                <button type="button" className="btn" onClick={onRefreshHealth} disabled={checkingHealth}>
-                  <RefreshCw size={14} />
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    onRefreshHealth();
+                    setEndpointNotice(
+                      effectiveEndpoint
+                        ? `Testing active endpoint: ${effectiveEndpoint}/api/health...`
+                        : 'No Worker or Backend URL configured yet. Paste your Worker URL above and click Save Endpoints.'
+                    );
+                  }}
+                  disabled={checkingHealth}
+                >
+                  <RefreshCw size={14} className={checkingHealth ? 'icon-spin' : undefined} />
                   Test Active Endpoint
                 </button>
                 <button
@@ -573,7 +585,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <FileSpreadsheet size={14} />
                   Export Journal CSV
                 </button>
-                <button type="button" className="btn" onClick={onResetPreferences}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    onResetPreferences();
+                    setBackupNotice('UI preferences reset to clean defaults (your IndexedDB watchlists, trades & alerts are untouched).');
+                  }}
+                >
                   <RotateCcw size={14} />
                   Reset UI Prefs
                 </button>

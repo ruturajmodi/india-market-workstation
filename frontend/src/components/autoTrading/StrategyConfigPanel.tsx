@@ -123,7 +123,7 @@ export const StrategyConfigPanel: React.FC<StrategyConfigPanelProps> = ({
       ) : null}
 
       <Card
-        title={`Phase 11 Multi-Strategy Configuration (${enabledCount} / ${strategies.length} Enabled)`}
+        title={`Multi-Strategy Configuration (${enabledCount} / ${strategies.length} Enabled)`}
         subtitle="Click any strategy row to customize instruments, timeframe, entry/confirmation rules, stop-loss method, targets, session window, cooldown & independent risk."
         headerRight={
           <button

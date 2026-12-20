@@ -140,7 +140,10 @@ export function usePaperTrading({
         ])
       );
 
-      if (trackedSymbols.length === 0) return;
+      if (trackedSymbols.length === 0) {
+        setStatusMessage('No open paper positions or pending orders to sync. Place a Paper Order first.');
+        return;
+      }
 
       setSyncingPrices(true);
       try {
@@ -178,7 +181,10 @@ export function usePaperTrading({
           }
         }
 
-        if (Object.keys(priceMap).length === 0) return;
+        if (Object.keys(priceMap).length === 0) {
+          setStatusMessage('No live/delayed quotes returned for open positions. Check Worker/Backend or toggle DEMO Mode.');
+          return;
+        }
 
         const reconciled = reconcilePaperBookWithPrices(
           positions,
@@ -202,7 +208,15 @@ export function usePaperTrading({
             setStatusMessage(
               `Reconciled prices: ${reconciled.newJournalEntries.length} automatic SL/Target exit(s) recorded in Trade Journal.`
             );
+          } else {
+            setStatusMessage(
+              `Synced live LTP across ${Object.keys(priceMap).length} tracked symbol(s).`
+            );
           }
+        } else {
+          setStatusMessage(
+            `Synced LTP for ${Object.keys(priceMap).length} symbol(s) — no SL/Target triggers hit yet.`
+          );
         }
       } finally {
         setSyncingPrices(false);

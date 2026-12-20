@@ -61,7 +61,7 @@ export const AutoTradingPage: React.FC<AutoTradingPageProps> = ({
             label={preferences.demoModeEnabled ? 'DEMO DATA FEED' : `PROVIDER: ${preferences.activeProvider.toUpperCase()}`}
             tone={preferences.demoModeEnabled ? 'warning' : 'neutral'}
           />
-          <StatusBadge label="v2.0.0 AUTOMATED WORKSTATION" tone="positive" />
+          <StatusBadge label="AUTOMATED WORKSTATION" tone="positive" />
           <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
             Mode: {auto.safetyCheck.effectiveMode} · TF: {preferences.defaultTimeframe}
           </span>
@@ -284,7 +284,7 @@ export const AutoTradingPage: React.FC<AutoTradingPageProps> = ({
               className={`filter-pill ${readinessView === 'controlled_live' ? 'active' : ''}`}
               onClick={() => setReadinessView('controlled_live')}
             >
-              Controlled Live Trading Environment (Phase 16 · {preferences.liveModeConfig.enabled ? 'ACTIVE' : 'LOCKED'})
+              Controlled Live Trading Environment ({preferences.liveModeConfig.enabled ? 'ACTIVE' : 'LOCKED'})
             </button>
           </div>
 

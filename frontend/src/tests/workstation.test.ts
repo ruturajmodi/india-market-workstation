@@ -59,7 +59,10 @@ import {
   signalPriorityEngine,
   signalValidator,
 } from '../services/autoTrading';
+import { TickMarkType, UTCTimestamp } from 'lightweight-charts';
 import { brokerOrderManager } from '../services/broker/BrokerOrderManager';
+import { decodeUpstoxV3FeedFrame } from '../services/broker/upstoxProtoDecoder';
+import { formatIstCrosshairTime, formatIstTickMark } from '../utils/chartTimeFormatters';
 import {
   alignCandleBucketTime,
   applyLiveTickToCandles,
@@ -1914,5 +1917,53 @@ describe('v2.1.0 — Live Candle Forming, IST Bucket Alignment & Spot Index Sign
       const liqGate = sig.rejectionChecklist.find((g) => g.code === 'UNSUITABLE_LIQUIDITY');
       expect(liqGate?.failed).toBe(false);
     }
+  });
+});
+describe('v2.2.0 — IST X-Axis Time Bar Formatters & Upstox V3 Real-Time Protobuf Decoder', () => {
+  it('formats chart X-axis tick marks and crosshair tooltips strictly in Asia/Kolkata IST instead of UTC', () => {
+    const openUtc = Math.floor(Date.parse('2026-12-18T03:45:00Z') / 1000) as UTCTimestamp;
+    const closeUtc = Math.floor(Date.parse('2026-12-18T09:55:00Z') / 1000) as UTCTimestamp;
+
+    expect(formatIstTickMark(openUtc, TickMarkType.Time, true)).toBe('09:15');
+    expect(formatIstTickMark(closeUtc, TickMarkType.Time, true)).toBe('15:25');
+    expect(formatIstCrosshairTime(openUtc, true)).toContain('09:15');
+    expect(formatIstCrosshairTime(openUtc, true)).toContain('IST');
+    expect(formatIstTickMark(openUtc, TickMarkType.DayOfMonth, false)).toContain('18');
+  });
+
+  it('decodes Upstox MarketDataFeedV3 LTPC ticks from both binary Protobuf frames and JSON frames', () => {
+    const encodeDoubleField = (fieldNum: number, val: number): number[] => {
+      const buf = new ArrayBuffer(8);
+      new DataView(buf).setFloat64(0, val, true);
+      return [(fieldNum << 3) | 1, ...Array.from(new Uint8Array(buf))];
+    };
+    const encodeLenField = (fieldNum: number, bytes: number[]): number[] => [
+      (fieldNum << 3) | 2,
+      bytes.length,
+      ...bytes,
+    ];
+
+    const ltpcBytes = [...encodeDoubleField(1, 24865.5), ...encodeDoubleField(4, 24700.0)];
+    const feedBytes = encodeLenField(1, ltpcBytes);
+    const keyBytes = Array.from(new TextEncoder().encode('NSE_INDEX|Nifty 50'));
+    const mapEntry = [...encodeLenField(1, keyBytes), ...encodeLenField(2, feedBytes)];
+    const frameBytes = new Uint8Array(encodeLenField(2, mapEntry));
+
+    const binDecoded = decodeUpstoxV3FeedFrame(frameBytes.buffer);
+    expect(binDecoded.length).toBe(1);
+    expect(binDecoded[0].instrumentKey).toBe('NSE_INDEX|Nifty 50');
+    expect(binDecoded[0].ltp).toBe(24865.5);
+    expect(binDecoded[0].cp).toBe(24700);
+
+    const jsonDecoded = decodeUpstoxV3FeedFrame(
+      JSON.stringify({
+        feeds: {
+          'NSE_EQ|INE002A01018': { ltpc: { ltp: 1302.45, ltt: '1766039400000', ltq: '250', cp: 1290.0 } },
+        },
+      })
+    );
+    expect(jsonDecoded.length).toBe(1);
+    expect(jsonDecoded[0].ltp).toBe(1302.45);
+    expect(jsonDecoded[0].ltq).toBe(250);
   });
 });

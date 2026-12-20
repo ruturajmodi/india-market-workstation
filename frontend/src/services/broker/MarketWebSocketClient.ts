@@ -1,21 +1,49 @@
 import { BrokerId, MarketWsStatusSnapshot } from '../../types/broker';
 import { liveBrokerClient } from './liveBrokerClient';
+import { DecodedUpstoxTick, decodeUpstoxV3FeedFrame } from './upstoxProtoDecoder';
 
 type WsStatusListener = (snap: MarketWsStatusSnapshot) => void;
+type WsTickListener = (ticks: DecodedUpstoxTick[]) => void;
 
 const MAX_RECONNECT_ATTEMPTS = 5;
 
-/**
- * Reconnectable Broker WebSocket Market Data Manager (Phase 15).
- * - Obtains a one-time authorized WSS redirect URI strictly from the backend (`/api/broker/ws-authorize`).
- * - Never handles or stores raw broker access tokens in the browser.
- * - Handles automatic exponential-backoff reconnection (1s -> 2s -> 4s -> 8s -> 16s) and clean logout teardown.
- */
+const DEFAULT_UPSTOX_INSTRUMENT_KEYS: Record<string, string> = {
+  'NIFTY 50': 'NSE_INDEX|Nifty 50',
+  'BANK NIFTY': 'NSE_INDEX|Nifty Bank',
+  SENSEX: 'BSE_INDEX|SENSEX',
+  FINNIFTY: 'NSE_INDEX|Nifty Fin Service',
+  'MIDCAP NIFTY': 'NSE_INDEX|NIFTY MID SELECT',
+  'INDIA VIX': 'NSE_INDEX|India VIX',
+  RELIANCE: 'NSE_EQ|INE002A01018',
+  HDFCBANK: 'NSE_EQ|INE040A01034',
+  ICICIBANK: 'NSE_EQ|INE090A01021',
+  INFY: 'NSE_EQ|INE009A01021',
+  TCS: 'NSE_EQ|INE467B01029',
+  SBIN: 'NSE_EQ|INE062A01020',
+  BAJFINANCE: 'NSE_EQ|INE296A01024',
+  LT: 'NSE_EQ|INE018A01030',
+  ITC: 'NSE_EQ|INE154A01025',
+  TATASTEEL: 'NSE_EQ|INE081A01020',
+  'M&M': 'NSE_EQ|INE101A01026',
+  SUNPHARMA: 'NSE_EQ|INE044A01036',
+  BHARTIARTL: 'NSE_EQ|INE397D01024',
+};
+
+const KEY_TO_SYMBOL: Record<string, string> = Object.fromEntries(
+  Object.entries(DEFAULT_UPSTOX_INSTRUMENT_KEYS).map(([sym, key]) => [key, sym])
+);
+
+export function resolveSymbolFromUpstoxKey(instrumentKey: string): string | null {
+  return KEY_TO_SYMBOL[instrumentKey] || KEY_TO_SYMBOL[instrumentKey.replace(':', '|')] || null;
+}
+
 export class MarketWebSocketClient {
   private ws: WebSocket | null = null;
   private reconnectTimer: number | null = null;
   private manualDisconnect = false;
+  private subscribedKeys: string[] = Object.values(DEFAULT_UPSTOX_INSTRUMENT_KEYS);
   private listeners = new Set<WsStatusListener>();
+  private tickListeners = new Set<WsTickListener>();
 
   private status: MarketWsStatusSnapshot = {
     state: 'DISCONNECTED',
@@ -40,14 +68,49 @@ export class MarketWebSocketClient {
     };
   }
 
+  public onTick(listener: WsTickListener): () => void {
+    this.tickListeners.add(listener);
+    return () => {
+      this.tickListeners.delete(listener);
+    };
+  }
+
+  public setSubscribedSymbols(symbols: string[]): void {
+    const keys = symbols
+      .map((s) => DEFAULT_UPSTOX_INSTRUMENT_KEYS[s.toUpperCase().trim()])
+      .filter((k): k is string => Boolean(k));
+    if (keys.length === 0) return;
+    this.subscribedKeys = Array.from(new Set(keys));
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.sendSubscribeFrame(this.subscribedKeys);
+    }
+  }
+
+  private sendSubscribeFrame(instrumentKeys: string[]): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || instrumentKeys.length === 0) return;
+    const payload = {
+      guid: `imw-${Date.now()}`,
+      method: 'sub',
+      data: {
+        mode: 'ltpc',
+        instrumentKeys,
+      },
+    };
+    const encoded = new TextEncoder().encode(JSON.stringify(payload));
+    this.ws.send(encoded);
+  }
+
   private updateStatus(patch: Partial<MarketWsStatusSnapshot>): void {
     this.status = { ...this.status, ...patch };
     for (const l of this.listeners) l(this.status);
   }
 
-  public async connect(brokerId: BrokerId = 'upstox'): Promise<MarketWsStatusSnapshot> {
+  public async connect(brokerId: BrokerId = 'upstox', symbols?: string[]): Promise<MarketWsStatusSnapshot> {
     this.disconnect();
     this.manualDisconnect = false;
+    if (symbols && symbols.length > 0) {
+      this.setSubscribedSymbols(symbols);
+    }
     this.updateStatus({
       state: 'AUTHORIZING',
       brokerId,
@@ -103,13 +166,20 @@ export class MarketWebSocketClient {
           lastConnectedAt: new Date().toISOString(),
           lastError: null,
         });
+        this.sendSubscribeFrame(this.subscribedKeys);
       };
 
-      socket.onmessage = () => {
+      socket.onmessage = (evt: MessageEvent) => {
+        const ticks = decodeUpstoxV3FeedFrame(evt.data as ArrayBuffer | string);
         this.updateStatus({
           lastMessageAt: new Date().toISOString(),
           messagesReceived: this.status.messagesReceived + 1,
         });
+        if (ticks.length > 0) {
+          for (const listener of this.tickListeners) {
+            listener(ticks);
+          }
+        }
       };
 
       socket.onerror = () => {
@@ -128,7 +198,7 @@ export class MarketWebSocketClient {
         if (nextAttempt > MAX_RECONNECT_ATTEMPTS) {
           this.updateStatus({
             state: 'ERROR',
-            lastError: 'Max WebSocket reconnect attempts reached. Falling back cleanly to HTTP polling.',
+            lastError: 'Max WebSocket reconnect attempts reached. Falling back cleanly to fast HTTP live polling.',
           });
           return;
         }

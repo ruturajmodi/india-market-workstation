@@ -634,7 +634,7 @@ export const SystemQaSuitePanel: React.FC = () => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <Card
-        title="Phase 17 — Final QA & All 16 Critical Test Scenarios Suite"
+        title="Final QA & All 16 Critical Test Scenarios Suite"
         subtitle="Runs all 16 mandatory automated trading stress scenarios, core indicator/options/portfolio backtest math, IndexedDB v12 backup integrity, and PWA checks live in your browser."
         headerRight={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -686,7 +686,7 @@ export const SystemQaSuitePanel: React.FC = () => {
       </Card>
 
       <Card
-        title="Final v2.0.0 Production Acceptance Checklist (Phases 0 – 17)"
+        title="Production Acceptance & Reliability Checklist"
         subtitle="Track manual cross-device verification across desktop and Android PWA installation."
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

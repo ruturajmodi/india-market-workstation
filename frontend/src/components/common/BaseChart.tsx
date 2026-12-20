@@ -7,8 +7,11 @@ import {
   CandlestickData,
   LineData,
   AreaData,
+  Time,
+  TickMarkType,
   UTCTimestamp,
 } from 'lightweight-charts';
+import { formatIstCrosshairTime, formatIstTickMark } from '../../utils/chartTimeFormatters';
 import { Maximize2 } from 'lucide-react';
 import { DataFreshness, NormalizedCandle } from '../../types/market';
 import { ThemeMode } from '../../types/preferences';
@@ -69,10 +72,15 @@ const ChartCanvas: React.FC<{
       rightPriceScale: {
         borderColor: isDark ? '#334155' : '#e2e8f0',
       },
+      localization: {
+        timeFormatter: (time: Time) => formatIstCrosshairTime(time, true),
+      },
       timeScale: {
         borderColor: isDark ? '#334155' : '#e2e8f0',
         timeVisible: true,
         secondsVisible: false,
+        tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) =>
+          formatIstTickMark(time, tickMarkType, true),
       },
     });
     chartRef.current = chart;
@@ -147,7 +155,7 @@ export const BaseChart: React.FC<BaseChartProps> = ({
   height = 300,
   seriesType = 'candlestick',
   onSeriesTypeChange,
-  emptyMessage = 'No live or historical candles loaded yet. Connect a data provider in Phase 1 or toggle the labeled DEMO test feed.',
+  emptyMessage = 'No live or historical candles loaded yet. Configure your Worker/Backend in Settings or toggle Preview DEMO Data.',
 }) => {
   const [fullscreen, setFullscreen] = useState(false);
 

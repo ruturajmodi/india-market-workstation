@@ -243,6 +243,7 @@ export const OptionsStrategyBuilder: React.FC<OptionsStrategyBuilderProps> = ({
   onDeleteStrategy,
 }) => {
   const [strategyName, setStrategyName] = useState('');
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [activePreset, setActivePreset] = useState<OptionStrategyPresetId | null>(null);
 
   const analysis = useMemo(() => {
@@ -464,11 +465,14 @@ export const OptionsStrategyBuilder: React.FC<OptionsStrategyBuilderProps> = ({
                 onChange={(e) => setStrategyName(e.target.value)}
                 disabled={legs.length === 0}
               />
-              <button type="submit" className="btn btn-sm" disabled={legs.length === 0 || !strategyName.trim()}>
+              <button type="submit" className="btn btn-sm btn-primary" disabled={legs.length === 0}>
                 <Bookmark size={12} />
                 Save Strategy
               </button>
             </form>
+            {saveNotice ? (
+              <span style={{ fontSize: 11.5, color: 'var(--market-up)', fontWeight: 600 }}>{saveNotice}</span>
+            ) : null}
 
             {savedStrategies.length > 0 ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>

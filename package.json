@@ -1,6 +1,6 @@
 {
   "name": "india-market-workstation",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "description": "Personal Indian Stock Market Intelligence & Trading Workstation (v1.0.0 Production Release)",
   "scripts": {

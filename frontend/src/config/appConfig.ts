@@ -11,7 +11,7 @@ import { NavItem } from '../types/navigation';
 export const APP_CONFIG = {
   appName: 'India Market Workstation',
   shortName: 'Market Desk',
-  version: '2.1.0',
+  version: '2.2.0',
   currentPhase: 17,
   timezone: 'Asia/Kolkata',
   dateFormat: 'DD-MM-YYYY',

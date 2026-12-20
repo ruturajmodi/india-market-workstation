@@ -214,7 +214,7 @@ export class BrokerOrderManager {
       state: 'VALIDATED',
       attempts: 0,
       lastMessage:
-        'Validated via CentralExecutionController (Phase 15 Safety Lock: live transmission disabled until Phase 16).',
+        'Validated via CentralExecutionController (Controlled Live opt-in required before live order routing).',
       createdAt: nowIso,
       updatedAt: nowIso,
       reconciledAt: null,

@@ -30,7 +30,7 @@ interface ModuleStatusRow {
   id: NavRouteId;
   name: string;
   phase: number;
-  status: 'READY (PHASE 0)' | 'SCHEDULED';
+  status: 'ACTIVE';
   purpose: string;
 }
 
@@ -101,7 +101,7 @@ export const SystemDiagnosticsPage: React.FC<SystemDiagnosticsPageProps> = ({
         id: item.id,
         name: item.label,
         phase: item.phase,
-        status: item.phase === 0 ? 'READY (PHASE 0)' : 'SCHEDULED',
+        status: 'ACTIVE' as const,
         purpose: item.description,
       })),
     []
@@ -115,13 +115,7 @@ export const SystemDiagnosticsPage: React.FC<SystemDiagnosticsPageProps> = ({
       sortValue: (row) => row.name,
       render: (row) => <strong>{row.name}</strong>,
     },
-    {
-      key: 'phase',
-      header: 'Phase',
-      sortable: true,
-      sortValue: (row) => row.phase,
-      render: (row) => <span className="mono">Phase {row.phase}</span>,
-    },
+
     {
       key: 'status',
       header: 'Status',
@@ -130,7 +124,7 @@ export const SystemDiagnosticsPage: React.FC<SystemDiagnosticsPageProps> = ({
       render: (row) => (
         <StatusBadge
           label={row.status}
-          tone={row.status === 'READY (PHASE 0)' ? 'positive' : 'neutral'}
+          tone="positive"
         />
       ),
     },
@@ -158,7 +152,7 @@ export const SystemDiagnosticsPage: React.FC<SystemDiagnosticsPageProps> = ({
   const handleWriteDbTest = async () => {
     try {
       await indexedDbService.saveWatchlist({
-        id: `phase0-check-${Date.now()}`,
+        id: `diag-check-${Date.now()}`,
         name: `Verification Watchlist`,
         symbols: ['NIFTY 50', 'BANKNIFTY'],
         updatedAt: new Date().toISOString(),
@@ -173,15 +167,15 @@ export const SystemDiagnosticsPage: React.FC<SystemDiagnosticsPageProps> = ({
   return (
     <>
       <Card
-        title="Phase 0 — Workstation Foundation & Architecture Verification"
-        subtitle="Core infrastructure is active. Market feeds, index cards, and strategies begin in Phase 1 after Phase 0 sign-off."
+        title="System Diagnostics & Infrastructure Health"
+        subtitle="Verify IST session engine, active Worker/Backend API connectivity, IndexedDB v12 persistence, and all 13 active workstation modules."
         headerRight={
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="btn btn-sm" onClick={() => setModalOpen(true)}>
               Test Modal
             </button>
-            <button type="button" className="btn btn-sm btn-primary" onClick={() => onNavigate('settings')}>
-              Open Settings
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => onNavigate('dashboard')}>
+              Back to Dashboard
             </button>
           </div>
         }

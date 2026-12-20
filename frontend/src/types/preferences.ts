@@ -61,7 +61,7 @@ export interface UserPreferences {
   liveModeConfig: LiveModeConfig;
   notificationPrefs: NotificationPreferences;
   liveTickerEnabled: boolean;
-  liveTickIntervalSec: 2 | 5 | 10;
+  liveTickIntervalMs: 500 | 1000 | 2000 | 5000;
   demoModeEnabled: boolean;
   tradingMode: TradingMode;
   liveBrokerAuthorized: boolean;

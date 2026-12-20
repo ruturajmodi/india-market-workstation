@@ -53,7 +53,7 @@ export const PaperToLiveReadinessPanel: React.FC<PaperToLiveReadinessPanelProps>
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <Card
-        title="Phase 14 Paper-to-Live Readiness Evaluation (7 Pillars — Informational Only)"
+        title="Paper-to-Live Readiness Evaluation (7 Pillars — Informational Only)"
         subtitle="Evaluates forward paper sample size, duration, net expectancy after costs, drawdown control, execution reliability, strategy consistency & risk integrity."
         headerRight={
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -101,7 +101,7 @@ export const PaperToLiveReadinessPanel: React.FC<PaperToLiveReadinessPanelProps>
             <div className="metric-box">
               <span className="metric-label">Live Activation Gate</span>
               <strong className="metric-value" style={{ fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <Lock size={13} /> Locked (Phase 16)
+                <Lock size={13} /> Locked (Opt-In Only)
               </strong>
               <span className="metric-sub">Never enabled automatically</span>
             </div>

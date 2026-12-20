@@ -69,7 +69,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
     muteOutsideMarketHours: false,
   },
   liveTickerEnabled: true,
-  liveTickIntervalSec: 5,
+  liveTickIntervalMs: 1000,
   demoModeEnabled: false,
   tradingMode: APP_CONFIG.safety.defaultTradingMode,
   liveBrokerAuthorized: false,
@@ -150,6 +150,13 @@ export const localStorageService = {
           ...(parsed.notificationPrefs || {}),
         },
         // Strict safety invariant: LIVE mode cannot persist unless live broker is explicitly authorized
+        liveTickIntervalMs:
+          parsed.liveTickIntervalMs === 500 ||
+          parsed.liveTickIntervalMs === 1000 ||
+          parsed.liveTickIntervalMs === 2000 ||
+          parsed.liveTickIntervalMs === 5000
+            ? parsed.liveTickIntervalMs
+            : 1000,
         tradingMode: parsed.liveBrokerAuthorized && parsed.tradingMode === 'LIVE' ? 'LIVE' : 'PAPER',
       };
     } catch {

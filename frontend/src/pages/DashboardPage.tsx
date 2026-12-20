@@ -26,6 +26,7 @@ interface DashboardPageProps {
   apiHealth: ApiHealthSnapshot;
   isOnline: boolean;
   liveTicks?: Record<string, LivePriceTick>;
+  wsStreaming?: boolean;
   onCycleTickInterval?: () => void;
   onOpenStockAnalysis: (symbol: string) => void;
   onNavigate: (route: NavRouteId) => void;
@@ -38,6 +39,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   apiHealth,
   isOnline,
   liveTicks = {},
+  wsStreaming = false,
   onCycleTickInterval,
   onOpenStockAnalysis,
   onNavigate,
@@ -201,7 +203,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         liveTick={liveTicks[preferences.activeChartSymbol.toUpperCase()] || liveTicks[preferences.activeChartSymbol] || null}
         liveFormingEnabled={preferences.liveTickerEnabled}
         onToggleLiveForming={() => onUpdatePreferences({ liveTickerEnabled: !preferences.liveTickerEnabled })}
-        liveTickIntervalSec={preferences.liveTickIntervalSec}
+        liveTickIntervalMs={preferences.liveTickIntervalMs}
+        wsStreaming={wsStreaming}
         onCycleLiveTickInterval={onCycleTickInterval}
       />
 

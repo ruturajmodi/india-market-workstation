@@ -181,7 +181,7 @@ export const CapitalAllocationPanel: React.FC<CapitalAllocationPanelProps> = ({
 
       {/* Capital & Risk Configuration Form (Phase 12A) */}
       <Card
-        title="Phase 12 Central Capital & Trade Allocation Configuration"
+        title="Central Capital & Trade Allocation Configuration"
         subtitle="Illustrative editable defaults (₹20,000 capital, 50% max allocation, 1% risk, 1 simultaneous position, 3 daily entries). Not mandatory trading recommendations."
         headerRight={
           <button

@@ -15,15 +15,15 @@ export const PhaseShellPage: React.FC<PhaseShellPageProps> = ({ navItem, onRetur
     <Card
       title={navItem.label}
       subtitle={navItem.description}
-      headerRight={<StatusBadge label={`Scheduled: Phase ${navItem.phase}`} tone="info" />}
+      headerRight={<StatusBadge label="ACTIVE MODULE" tone="info" />}
     >
       <EmptyState
         icon={<Layers size={28} />}
-        title={`${navItem.label} Module Ready for Phase ${navItem.phase}`}
-        description={`Phase 0 establishes the responsive shell, routing, IndexedDB persistence, IST session engine, reusable charts/tables, and market-data adapter layer. No dummy data or fake buttons are displayed here prior to Phase ${navItem.phase} implementation.`}
+        title={`${navItem.label} Module`}
+        description="Use the main navigation bar to open this module directly."
         action={
           <button type="button" className="btn btn-primary" onClick={onReturnToDashboard}>
-            Back to Phase 0 Diagnostics
+            Back to Dashboard
           </button>
         }
       />

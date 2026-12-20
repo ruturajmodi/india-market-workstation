@@ -31,7 +31,7 @@ class MarketDataManager {
   private optionChainSource: OptionChainSourceMode = 'auto';
   private cache: Map<string, MemoryCacheEntry<unknown>> = new Map();
   private requestTimestamps: number[] = [];
-  private readonly maxRequestsPerMinute = 90;
+  private readonly maxRequestsPerMinute = 300;
 
   constructor() {
     this.adapter = new BackendProxyAdapter(APP_CONFIG.defaultApiBaseUrl);
@@ -144,20 +144,26 @@ class MarketDataManager {
     }
   }
 
-  public async getBatchQuotes(symbols: string[], bypassCache = false): Promise<Record<string, NormalizedQuote | null>> {
+  public async getBatchQuotes(
+    symbols: string[],
+    bypassCache = false,
+    liveStream = false
+  ): Promise<Record<string, NormalizedQuote | null>> {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       throw new Error('Offline mode active: batch quotes unavailable.');
     }
 
     const key = `batch:${this.activeProvider}:${symbols.join(',')}`;
-    if (!bypassCache) {
+    if (!bypassCache && !liveStream) {
       const hit = this.cache.get(key) as MemoryCacheEntry<Record<string, NormalizedQuote | null>> | undefined;
       if (hit && hit.expiresAt > Date.now()) {
         return hit.value;
       }
     }
 
-    const data = await this.executeWithRetry(() => this.adapter.getBatchQuotes(symbols, this.activeProvider));
+    const data = liveStream
+      ? await this.adapter.getBatchQuotes(symbols, this.activeProvider, true)
+      : await this.executeWithRetry(() => this.adapter.getBatchQuotes(symbols, this.activeProvider, false));
     this.cache.set(key, { value: data, expiresAt: Date.now() + APP_CONFIG.clientCacheTtlMs });
     return data;
   }

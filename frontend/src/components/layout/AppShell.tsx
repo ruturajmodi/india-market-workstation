@@ -122,12 +122,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             >
               {ROUTE_ICONS[item.id]}
               {!sidebarCollapsed ? (
-                <>
-                  <span>{item.label}</span>
-                  {item.phase > APP_CONFIG.currentPhase ? (
-                    <span className="phase-tag">P{item.phase}</span>
-                  ) : null}
-                </>
+                <span>{item.label}</span>
               ) : null}
             </button>
           ))}

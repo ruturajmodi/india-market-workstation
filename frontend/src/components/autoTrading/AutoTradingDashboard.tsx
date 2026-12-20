@@ -314,7 +314,7 @@ export const AutoTradingDashboard: React.FC<AutoTradingDashboardProps> = ({
 
         <Card
           title="Data, Broker & Enabled Strategies Status"
-          subtitle="All automated execution operates in isolated Paper Mode until Phase 16 live opt-in."
+          subtitle="All automated execution operates in isolated Paper Mode until Controlled Live Mode is explicitly enabled."
           headerRight={
             <StatusBadge
               label={`API: ${apiHealth.status}`}
@@ -404,7 +404,7 @@ export const AutoTradingDashboard: React.FC<AutoTradingDashboardProps> = ({
 
       {/* Centralised Module Registry Table */}
       <Card
-        title="Phase 10 Centralised Architecture Registry (13 Modules)"
+        title="Centralised Automation Architecture Registry (13 Modules)"
         subtitle="Reuses existing v1.0.0 engines wherever possible while introducing single-controller governance."
         headerRight={<Activity size={15} style={{ color: 'var(--text-muted)' }} />}
       >

@@ -45,12 +45,22 @@ export const TradingModeBar: React.FC<TradingModeBarProps> = ({
   onTriggerKillSwitch,
 }) => {
   const [killModalOpen, setKillModalOpen] = useState(false);
+  const [liveHint, setLiveHint] = useState<string | null>(null);
 
   const netToday = Number((realizedTodayNet + unrealizedTotal).toFixed(2));
   const isLive = tradingMode === 'LIVE' && liveBrokerAuthorized;
 
   return (
     <>
+      {liveHint ? (
+        <div className="system-banner warn" role="status" style={{ borderRadius: 8 }}>
+          <span style={{ fontSize: 12 }}>{liveHint}</span>
+          <button type="button" className="btn btn-sm" onClick={() => setLiveHint(null)}>
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+
       {/* Prominent Mode Banner distinguishing Paper vs Live */}
       <div className={`trading-mode-banner ${isLive ? 'live' : 'paper'}`}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -66,13 +76,21 @@ export const TradingModeBar: React.FC<TradingModeBarProps> = ({
             <button
               type="button"
               className={`mode-pill-btn ${isLive ? 'active-live' : ''}`}
-              disabled={!liveBrokerAuthorized}
               title={
                 liveBrokerAuthorized
                   ? 'Switch to authorized LIVE broker terminal'
-                  : 'Live trading is disabled until an official broker is connected and authorized on the backend'
+                  : 'Live trading requires authenticated broker API + Controlled Live activation'
               }
-              onClick={() => onChangeMode('LIVE')}
+              onClick={() => {
+                if (!liveBrokerAuthorized) {
+                  setLiveHint(
+                    'LIVE mode is locked for safety. Authenticate your broker in Live Broker Architecture and complete Controlled Live activation first.'
+                  );
+                  return;
+                }
+                setLiveHint(null);
+                onChangeMode('LIVE');
+              }}
             >
               {!liveBrokerAuthorized ? <Lock size={13} /> : null}
               LIVE TRADING

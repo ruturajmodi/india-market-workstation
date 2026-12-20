@@ -29,7 +29,7 @@ export class BackendProxyAdapter implements IMarketDataAdapter {
     return this.baseUrl;
   }
 
-  private async fetchJson<T>(path: string): Promise<T> {
+  private async fetchJson<T>(path: string, noStore = false): Promise<T> {
     if (!this.baseUrl) {
       throw new Error('No Backend API or Cloudflare Worker URL configured. Save your Worker URL in Settings (for free Yahoo Finance delayed data) or enable Preview DEMO Data.');
     }
@@ -40,6 +40,7 @@ export class BackendProxyAdapter implements IMarketDataAdapter {
     try {
       const response = await fetch(`${this.baseUrl}${path}`, {
         method: 'GET',
+        cache: noStore ? 'no-store' : 'default',
         headers: { Accept: 'application/json' },
         signal: controller.signal,
       });
@@ -68,17 +69,19 @@ export class BackendProxyAdapter implements IMarketDataAdapter {
 
   public async getBatchQuotes(
     symbols: string[],
-    providerOverride?: string
+    providerOverride?: string,
+    liveStream = false
   ): Promise<Record<string, NormalizedQuote | null>> {
     const params = new URLSearchParams({
       symbols: symbols.join(','),
     });
     if (providerOverride) params.set('provider', providerOverride);
+    if (liveStream) params.set('live', '1');
     const res = await this.fetchJson<{
       ok: boolean;
       cached?: boolean;
       data: Record<string, NormalizedQuote | null>;
-    }>(`/api/market/quotes?${params.toString()}`);
+    }>(`/api/market/quotes?${params.toString()}`, liveStream);
 
     const out: Record<string, NormalizedQuote | null> = {};
     for (const [k, v] of Object.entries(res.data || {})) {

@@ -32,9 +32,10 @@ marketRouter.get('/quotes', async (req: Request, res: Response, next: NextFuncti
     }
 
     const providerId = typeof req.query.provider === 'string' ? req.query.provider : undefined;
+    const isLiveStream = req.query.live === '1' || req.query.live === 'true';
     const provider = providerRegistry.getProvider(providerId);
     const cacheKey = `quotes:${provider.id}:${symbols.join(',')}`;
-    const cached = cacheService.get(cacheKey);
+    const cached = isLiveStream ? null : cacheService.get(cacheKey);
 
     if (cached) {
       res.json({ ok: true, cached: true, cachedAt: cached.cachedAt, data: cached.data });
@@ -42,7 +43,10 @@ marketRouter.get('/quotes', async (req: Request, res: Response, next: NextFuncti
     }
 
     const quotes = await provider.getBatchQuotes(symbols);
-    cacheService.set(cacheKey, quotes);
+    cacheService.set(cacheKey, quotes, isLiveStream ? 1 : undefined);
+    if (isLiveStream) {
+      res.setHeader('Cache-Control', 'no-store');
+    }
     res.json({ ok: true, cached: false, data: quotes });
   } catch (error) {
     next(error);

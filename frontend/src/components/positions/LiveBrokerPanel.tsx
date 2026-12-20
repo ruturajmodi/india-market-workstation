@@ -84,7 +84,7 @@ export const LiveBrokerPanel: React.FC<LiveBrokerPanelProps> = ({
     const authState = params.get('brokerAuth');
     if (authState === 'connected') {
       const b = params.get('broker') || 'upstox';
-      setActionMessage(`OAuth authentication succeeded for ${b.toUpperCase()} on backend (Phase 15 Read-Only Mode).`);
+      setActionMessage(`OAuth authentication succeeded for ${b.toUpperCase()} on backend (Read-Only Mode).`);
       void onCheckStatus();
     } else if (authState === 'error') {
       const reason = params.get('reason') || 'OAuth authentication failed.';
@@ -201,7 +201,7 @@ export const LiveBrokerPanel: React.FC<LiveBrokerPanelProps> = ({
       );
       setActionMessage(
         res.valid
-          ? `Dry-Run PASSED (${cid}): ${res.normalizedSymbol} (${res.instrumentKey}) · Exchange ${res.exchange} · Lot ${res.lotSize} · Tick ₹${res.tickSize}. Live order placement stays locked in Phase 15.`
+          ? `Dry-Run PASSED (${cid}): ${res.normalizedSymbol} (${res.instrumentKey}) · Exchange ${res.exchange} · Lot ${res.lotSize} · Tick ₹${res.tickSize}. Live order placement stays locked until Controlled Live Mode is explicitly activated.`
           : `Dry-Run REJECTED: ${res.errors.join(' ')}`
       );
     } catch (err) {
@@ -312,8 +312,8 @@ export const LiveBrokerPanel: React.FC<LiveBrokerPanelProps> = ({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* Main Broker Connection & OAuth Control Card */}
       <Card
-        title="Phase 15 — Secure Broker API Integration (Server-Side Isolated)"
-        subtitle="Official Upstox v2/v3 primary adapter + extensible FYERS v3 adapter. Credentials and OAuth tokens stay strictly on the backend; live order execution remains locked during Phase 15."
+        title="Secure Broker API Integration (Server-Side Isolated)"
+        subtitle="Official Upstox v2/v3 primary adapter + extensible FYERS v3 adapter. Credentials and OAuth tokens stay strictly server-side; live order execution stays locked by default."
         headerRight={
           <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
             <select
@@ -384,11 +384,11 @@ export const LiveBrokerPanel: React.FC<LiveBrokerPanelProps> = ({
             </div>
 
             <div className="metric-box">
-              <span className="metric-label">Phase 15 Live Order Lock</span>
+              <span className="metric-label">Controlled Live Order Lock</span>
               <strong className="metric-value" style={{ fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <Lock size={13} /> DISABLED
               </strong>
-              <span className="metric-sub">Unlocks only in Phase 16 opt-in</span>
+              <span className="metric-sub">Unlocks only via Controlled Live opt-in</span>
             </div>
 
             <div className="metric-box">
@@ -512,7 +512,7 @@ export const LiveBrokerPanel: React.FC<LiveBrokerPanelProps> = ({
       </Card>
 
       {/* Phase 15 Security & Architecture Compliance Checklist */}
-      <Card title="Phase 15 Security, Idempotency & Governance Guarantees">
+      <Card title="Broker Security, Idempotency & Governance Guarantees">
         <div className="grid-auto-2">
           {[
             'Zero API keys, API secrets, or OAuth tokens stored in frontend code, LocalStorage, IndexedDB, or GitHub.',
@@ -520,7 +520,7 @@ export const LiveBrokerPanel: React.FC<LiveBrokerPanelProps> = ({
             'Secure Logout calls Upstox `/v2/logout` and clears in-memory backend session tokens + disconnects WebSockets.',
             'Broker-independent adapter interface (`ILiveBrokerAdapter`) supports Upstox v2/v3 + FYERS v3 seamlessly.',
             'Unique `clientOrderId`, idempotency guard, 15s duplicate-signature lock & timeout-reconcile-before-retry state machine.',
-            'All broker orders must carry a CentralExecutionController lock token — direct strategy calls are strictly blocked; live order execution stays disabled during Phase 15.',
+            'All broker orders must carry a CentralExecutionController lock token — direct strategy calls are strictly blocked; live order execution remains disabled by default until explicitly authorized.',
           ].map((item, i) => (
             <div key={i} className="commentary-item" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 12 }}>
               {i < 5 ? (

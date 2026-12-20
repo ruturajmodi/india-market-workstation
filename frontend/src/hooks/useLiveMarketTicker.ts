@@ -2,6 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { resolveEffectiveApiUrl } from '../config/appConfig';
 import { isSpotIndexSymbol } from '../config/nseUniverse';
 import { marketDataManager } from '../services/marketData';
+import {
+  marketWebSocketClient,
+  resolveSymbolFromUpstoxKey,
+} from '../services/broker/MarketWebSocketClient';
 import { NormalizedQuote } from '../types/market';
 import { buildDemoBatchQuotes } from '../utils/demoMarketData';
 import { LivePriceTick, simulateDemoLiveTick } from '../utils/liveCandleEngine';
@@ -23,7 +27,7 @@ export const DEFAULT_TICKER_SYMBOLS = [
 
 interface UseLiveMarketTickerParams {
   enabled: boolean;
-  intervalSec: 2 | 5 | 10;
+  intervalMs: 500 | 1000 | 2000 | 5000;
   demoMode: boolean;
   isOnline: boolean;
   activeProvider: 'upstox' | 'yahoo';
@@ -34,7 +38,7 @@ interface UseLiveMarketTickerParams {
 
 export function useLiveMarketTicker({
   enabled,
-  intervalSec,
+  intervalMs,
   demoMode,
   isOnline,
   activeProvider,
@@ -45,6 +49,7 @@ export function useLiveMarketTicker({
   const [ticksBySymbol, setTicksBySymbol] = useState<Record<string, LivePriceTick>>({});
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
   const [tickSeq, setTickSeq] = useState(0);
+  const [wsStreaming, setWsStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const prevPriceRef = useRef<Record<string, number>>({});
@@ -61,6 +66,67 @@ export function useLiveMarketTicker({
   }, [extraSymbols]);
 
   const effectiveUrl = resolveEffectiveApiUrl(apiBaseUrlOverride, workerBaseUrl);
+
+  useEffect(() => {
+    marketWebSocketClient.setSubscribedSymbols(symbols);
+
+    const unsubStatus = marketWebSocketClient.subscribe((snap) => {
+      setWsStreaming(snap.state === 'CONNECTED');
+    });
+
+    const unsubTicks = marketWebSocketClient.onTick((decodedTicks) => {
+      if (!enabled || demoMode) return;
+      const nowSec = Math.floor(Date.now() / 1000);
+      const patch: Record<string, LivePriceTick> = {};
+
+      for (const dt of decodedTicks) {
+        const sym = resolveSymbolFromUpstoxKey(dt.instrumentKey);
+        if (!sym) continue;
+        const prevPx = prevPriceRef.current[sym];
+        const direction: LivePriceTick['direction'] =
+          prevPx === undefined ? 'FLAT' : dt.ltp > prevPx ? 'UP' : dt.ltp < prevPx ? 'DOWN' : 'FLAT';
+        const change = Number((dt.ltp - dt.cp).toFixed(2));
+        const changePercent = dt.cp > 0 ? Number(((change / dt.cp) * 100).toFixed(2)) : 0;
+
+        prevPriceRef.current[sym] = dt.ltp;
+        const nextVol = (prevVolRef.current[sym] ?? 0) + Math.max(0, dt.ltq);
+        prevVolRef.current[sym] = nextVol;
+
+        patch[sym] = {
+          symbol: sym,
+          price: dt.ltp,
+          change,
+          changePercent,
+          volume: nextVol,
+          volumeDelta: Math.max(0, dt.ltq),
+          timestampSec: dt.lttMs > 1e11 ? Math.floor(dt.lttMs / 1000) : nowSec,
+          freshness: 'LIVE',
+          direction,
+        };
+      }
+
+      if (Object.keys(patch).length > 0) {
+        seqRef.current += 1;
+        setTicksBySymbol((prev) => ({ ...prev, ...patch }));
+        setLastUpdatedAt(new Date().toISOString());
+        setTickSeq(seqRef.current);
+        setError(null);
+      }
+    });
+
+    return () => {
+      unsubStatus();
+      unsubTicks();
+    };
+  }, [enabled, demoMode, symbols]);
+
+  useEffect(() => {
+    if (!enabled || demoMode || !isOnline || !effectiveUrl || activeProvider !== 'upstox') return;
+    const st = marketWebSocketClient.getStatus().state;
+    if (st === 'DISCONNECTED') {
+      void marketWebSocketClient.connect('upstox', symbols).catch(() => undefined);
+    }
+  }, [enabled, demoMode, isOnline, effectiveUrl, activeProvider, symbols]);
 
   useEffect(() => {
     let active = true;
@@ -127,9 +193,11 @@ export function useLiveMarketTicker({
         return;
       }
 
+      if (wsStreaming) return;
+
       inFlightRef.current = true;
       try {
-        const batch = await marketDataManager.getBatchQuotes(symbols, true);
+        const batch = await marketDataManager.getBatchQuotes(symbols, true, true);
         if (!active) return;
 
         seqRef.current += 1;
@@ -193,7 +261,7 @@ export function useLiveMarketTicker({
       };
     }
 
-    const ms = Math.max(2000, intervalSec * 1000);
+    const ms = Math.max(500, intervalMs);
     const timer = window.setInterval(() => {
       void runTick();
     }, ms);
@@ -202,13 +270,14 @@ export function useLiveMarketTicker({
       active = false;
       window.clearInterval(timer);
     };
-  }, [enabled, intervalSec, demoMode, isOnline, activeProvider, effectiveUrl, symbols]);
+  }, [enabled, intervalMs, demoMode, isOnline, activeProvider, effectiveUrl, symbols, wsStreaming]);
 
   return {
     tickerSymbols: DEFAULT_TICKER_SYMBOLS,
     ticksBySymbol,
     lastUpdatedAt,
     tickSeq,
+    wsStreaming,
     error,
   };
 }

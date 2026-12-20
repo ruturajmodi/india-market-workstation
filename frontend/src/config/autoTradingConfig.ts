@@ -683,7 +683,7 @@ export const CENTRAL_ARCHITECTURE_MODULES: ArchitectureModuleHealth[] = [
     name: 'Broker Adapter Interface',
     status: 'REUSED',
     ownerFile: 'services/broker/BrokerOrderManager.ts + MarketWebSocketClient.ts + backend/BrokerRegistry (Upstox + FYERS)',
-    role: 'Secure server-side OAuth, account/funds/books, WebSocket auth, idempotent state machine & timeout reconciliation (live locked in P15).',
+    role: 'Secure server-side OAuth, account/funds/books, WebSocket auth, idempotent state machine & timeout reconciliation (Controlled Live opt-in required).',
   },
   {
     id: 'live-safety-controller',

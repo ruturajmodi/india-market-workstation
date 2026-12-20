@@ -6,7 +6,8 @@ interface LiveTickerBarProps {
   symbols: string[];
   ticksBySymbol: Record<string, LivePriceTick>;
   enabled: boolean;
-  intervalSec: 2 | 5 | 10;
+  intervalMs: 500 | 1000 | 2000 | 5000;
+  wsStreaming?: boolean;
   demoMode: boolean;
   isOnline: boolean;
   onToggleEnabled: () => void;
@@ -14,11 +15,17 @@ interface LiveTickerBarProps {
   onSelectSymbol: (symbol: string) => void;
 }
 
+export function formatTickSpeedLabel(intervalMs: 500 | 1000 | 2000 | 5000, wsStreaming = false): string {
+  if (wsStreaming) return 'WS';
+  return intervalMs < 1000 ? `${(intervalMs / 1000).toFixed(1)}s` : `${intervalMs / 1000}s`;
+}
+
 export const LiveTickerBar: React.FC<LiveTickerBarProps> = ({
   symbols,
   ticksBySymbol,
   enabled,
-  intervalSec,
+  intervalMs,
+  wsStreaming = false,
   demoMode,
   isOnline,
   onToggleEnabled,
@@ -32,11 +39,15 @@ export const LiveTickerBar: React.FC<LiveTickerBarProps> = ({
     ? 'PAUSED'
     : demoMode
     ? 'DEMO LIVE'
+    : wsStreaming
+    ? 'WS LIVE'
     : firstTick?.freshness === 'LIVE'
     ? 'LIVE'
     : firstTick?.freshness === 'DELAYED'
-    ? 'YAHOO 15m'
+    ? 'YAHOO'
     : 'TICKER';
+
+  const speedLabel = formatTickSpeedLabel(intervalMs, wsStreaming);
 
   return (
     <div className="live-ticker-bar" role="region" aria-label="Live Market Ticker">
@@ -68,9 +79,9 @@ export const LiveTickerBar: React.FC<LiveTickerBarProps> = ({
           type="button"
           className="ticker-ctrl-btn mono"
           onClick={onCycleInterval}
-          title="Change live tick refresh interval (2s / 5s / 10s)"
+          title="Change live tick refresh speed (0.5s / 1s / 2s / 5s)"
         >
-          {intervalSec}s
+          {speedLabel}
         </button>
       </div>
 

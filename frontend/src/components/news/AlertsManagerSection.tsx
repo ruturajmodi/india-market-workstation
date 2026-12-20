@@ -49,6 +49,7 @@ export const AlertsManagerSection: React.FC<AlertsManagerSectionProps> = ({
   const [comparison, setComparison] = useState<AlertComparison>('ABOVE');
   const [thresholdStr, setThresholdStr] = useState('1300');
   const [cooldownStr, setCooldownStr] = useState('15');
+  const [createNotice, setCreateNotice] = useState<string | null>(null);
   const [ruleName, setRuleName] = useState('');
   const [channels, setChannels] = useState<NotificationChannelId[]>(['in_app', 'browser']);
 
@@ -98,6 +99,7 @@ export const AlertsManagerSection: React.FC<AlertsManagerSectionProps> = ({
       cooldownMinutes: Math.max(0, Number(cooldownStr) || 15),
     });
     setRuleName('');
+    setCreateNotice(`Created alert rule "${autoName}".`);
   };
 
   const ruleCols: DataTableColumn<AlertRule>[] = [
@@ -241,8 +243,15 @@ export const AlertsManagerSection: React.FC<AlertsManagerSectionProps> = ({
           <button
             type="button"
             className="btn btn-sm btn-primary"
-            onClick={() => void onEvaluateNow()}
-            disabled={evaluating || rules.filter((r) => r.enabled).length === 0}
+            onClick={() => {
+              if (rules.filter((r) => r.enabled).length === 0) {
+                setCreateNotice('Create or enable at least 1 alert rule below before evaluating.');
+                return;
+              }
+              setCreateNotice(null);
+              void onEvaluateNow();
+            }}
+            disabled={evaluating}
           >
             <Play size={13} />
             {evaluating ? 'Checking...' : 'Evaluate Active Alerts Now'}

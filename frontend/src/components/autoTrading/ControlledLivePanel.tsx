@@ -566,7 +566,7 @@ export const ControlledLivePanel: React.FC<ControlledLivePanelProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           {liveConfig.enabled ? <Unlock size={16} className="text-down" /> : <Lock size={16} />}
           <strong style={{ fontSize: 14 }}>
-            Separate Controlled Live Trading Environment (Phase 16)
+            Separate Controlled Live Trading Environment
           </strong>
           <StatusBadge
             label={

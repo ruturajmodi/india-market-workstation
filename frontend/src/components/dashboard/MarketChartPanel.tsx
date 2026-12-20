@@ -10,6 +10,7 @@ import {
   LogicalRange,
   MouseEventParams,
   SeriesMarker,
+  TickMarkType,
   Time,
   UTCTimestamp,
   createChart,
@@ -26,6 +27,11 @@ import {
 } from 'lucide-react';
 import { APP_CONFIG, DEFAULT_INDICATOR_SETTINGS, INDICATOR_CATALOG } from '../../config/appConfig';
 import { formatIstTimestamp } from '../../config/marketHours';
+import {
+  formatIstCrosshairTime,
+  formatIstTickMark,
+  isIntradayTimeframe,
+} from '../../utils/chartTimeFormatters';
 import {
   LivePriceTick,
   applyLiveTickToCandles,
@@ -86,7 +92,8 @@ interface MarketChartPanelProps {
   liveTick?: LivePriceTick | null;
   liveFormingEnabled?: boolean;
   onToggleLiveForming?: () => void;
-  liveTickIntervalSec?: 2 | 5 | 10;
+  liveTickIntervalMs?: 500 | 1000 | 2000 | 5000;
+  wsStreaming?: boolean;
   onCycleLiveTickInterval?: () => void;
 }
 
@@ -199,10 +206,15 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
       },
       crosshair: { mode: CrosshairMode.Normal },
       rightPriceScale: { borderColor: isDark ? '#334155' : '#e2e8f0' },
+      localization: {
+        timeFormatter: (time: Time) => formatIstCrosshairTime(time, isIntradayTimeframe(timeframe)),
+      },
       timeScale: {
         borderColor: isDark ? '#334155' : '#e2e8f0',
-        timeVisible: true,
+        timeVisible: isIntradayTimeframe(timeframe),
         secondsVisible: false,
+        tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) =>
+          formatIstTickMark(time, tickMarkType, isIntradayTimeframe(timeframe)),
       },
     });
 
@@ -327,6 +339,18 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
 
     loadedSeriesKeyRef.current = nextSeriesKey;
     lastBarTimeRef.current = lastBar.time;
+    const intra = isIntradayTimeframe(timeframe);
+    chart.applyOptions({
+      localization: {
+        timeFormatter: (time: Time) => formatIstCrosshairTime(time, intra),
+      },
+      timeScale: {
+        timeVisible: intra,
+        secondsVisible: false,
+        tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) =>
+          formatIstTickMark(time, tickMarkType, intra),
+      },
+    });
     chart.timeScale().fitContent();
   }, [candles, seriesKind, symbol, timeframe]);
 
@@ -589,10 +613,15 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
         horzLines: { color: isDark ? '#1e293b' : '#f1f5f9' },
       },
       rightPriceScale: { borderColor: isDark ? '#334155' : '#e2e8f0' },
+      localization: {
+        timeFormatter: (time: Time) => formatIstCrosshairTime(time, isIntradayTimeframe(timeframe)),
+      },
       timeScale: {
         borderColor: isDark ? '#334155' : '#e2e8f0',
-        timeVisible: true,
+        timeVisible: isIntradayTimeframe(timeframe),
         secondsVisible: false,
+        tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) =>
+          formatIstTickMark(time, tickMarkType, isIntradayTimeframe(timeframe)),
       },
     });
     oscChartRef.current = oscChart;
@@ -796,7 +825,8 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
   liveTick = null,
   liveFormingEnabled = true,
   onToggleLiveForming,
-  liveTickIntervalSec = 5,
+  liveTickIntervalMs = 1000,
+  wsStreaming = false,
   onCycleLiveTickInterval,
 }) => {
   const [seriesKind, setSeriesKind] = useState<MainSeriesKind>('candlestick');
@@ -941,17 +971,17 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
               title="Toggle live forming candle updates without reloading chart"
             >
               <Radio size={12} className={liveFormingEnabled ? 'pulse-dot-icon' : undefined} />
-              {liveFormingEnabled ? `Live ${liveTickIntervalSec}s` : 'Live OFF'}
+              {liveFormingEnabled ? (wsStreaming ? 'WS Live' : 'Live') : 'Paused'}
             </button>
           ) : null}
-          {onCycleLiveTickInterval && liveFormingEnabled ? (
+          {onCycleLiveTickInterval && liveFormingEnabled && !wsStreaming ? (
             <button
               type="button"
               className="btn btn-sm mono"
               onClick={onCycleLiveTickInterval}
-              title="Cycle live candle tick interval (2s / 5s / 10s)"
+              title="Cycle live tick speed (0.5s / 1s / 2s / 5s)"
             >
-              {liveTickIntervalSec}s
+              {liveTickIntervalMs < 1000 ? `${(liveTickIntervalMs / 1000).toFixed(1)}s` : `${liveTickIntervalMs / 1000}s`}
             </button>
           ) : null}
           {(['candlestick', 'line', 'area'] as MainSeriesKind[]).map((kind) => (

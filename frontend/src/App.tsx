@@ -49,7 +49,7 @@ export const App: React.FC = () => {
   );
   const liveTicker = useLiveMarketTicker({
     enabled: preferences.liveTickerEnabled,
-    intervalSec: preferences.liveTickIntervalSec,
+    intervalMs: preferences.liveTickIntervalMs,
     demoMode: preferences.demoModeEnabled,
     isOnline,
     activeProvider: preferences.activeProvider,
@@ -59,10 +59,16 @@ export const App: React.FC = () => {
   });
 
   const handleCycleTickInterval = useCallback(() => {
-    const next: 2 | 5 | 10 =
-      preferences.liveTickIntervalSec === 2 ? 5 : preferences.liveTickIntervalSec === 5 ? 10 : 2;
-    updatePreferences({ liveTickIntervalSec: next });
-  }, [preferences.liveTickIntervalSec, updatePreferences]);
+    const next: 500 | 1000 | 2000 | 5000 =
+      preferences.liveTickIntervalMs === 500
+        ? 1000
+        : preferences.liveTickIntervalMs === 1000
+        ? 2000
+        : preferences.liveTickIntervalMs === 2000
+        ? 5000
+        : 500;
+    updatePreferences({ liveTickIntervalMs: next });
+  }, [preferences.liveTickIntervalMs, updatePreferences]);
 
   useEffect(() => {
     void indexedDbService
@@ -143,6 +149,7 @@ export const App: React.FC = () => {
           apiHealth={health}
           isOnline={isOnline}
           liveTicks={liveTicker.ticksBySymbol}
+          wsStreaming={liveTicker.wsStreaming}
           onCycleTickInterval={handleCycleTickInterval}
           onOpenStockAnalysis={(sym) => handleOpenStockAnalysis(sym, 'dashboard')}
           onNavigate={setActiveRoute}
@@ -256,6 +263,7 @@ export const App: React.FC = () => {
           onUpdatePreferences={updatePreferences}
           isOnline={isOnline}
           liveTicks={liveTicker.ticksBySymbol}
+          wsStreaming={liveTicker.wsStreaming}
           onCycleTickInterval={handleCycleTickInterval}
           onPaperTrade={handlePaperTradePrefill}
           onOpenOptionChain={handleOpenOptionChain}
@@ -357,7 +365,8 @@ export const App: React.FC = () => {
           symbols={liveTicker.tickerSymbols}
           ticksBySymbol={liveTicker.ticksBySymbol}
           enabled={preferences.liveTickerEnabled}
-          intervalSec={preferences.liveTickIntervalSec}
+          intervalMs={preferences.liveTickIntervalMs}
+          wsStreaming={liveTicker.wsStreaming}
           demoMode={preferences.demoModeEnabled}
           isOnline={isOnline}
           onToggleEnabled={() => updatePreferences({ liveTickerEnabled: !preferences.liveTickerEnabled })}

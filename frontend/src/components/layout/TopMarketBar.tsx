@@ -118,8 +118,8 @@ export const TopMarketBar: React.FC<TopMarketBarProps> = ({
           {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
         </button>
 
-        <span className="hide-mobile" title={`Phase ${APP_CONFIG.currentPhase} active`}>
-          <StatusBadge label={`Phase ${APP_CONFIG.currentPhase}`} tone={healthTone === 'positive' ? 'positive' : 'neutral'} />
+        <span className="hide-mobile" title={`India Market Workstation v${APP_CONFIG.version}`}>
+          <StatusBadge label={`v${APP_CONFIG.version}`} tone={healthTone === 'positive' ? 'positive' : 'neutral'} />
         </span>
       </div>
     </header>

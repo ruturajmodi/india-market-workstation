@@ -60,6 +60,7 @@ interface StockAnalysisPageProps {
   onUpdatePreferences: (patch: Partial<UserPreferences>) => void;
   isOnline: boolean;
   liveTicks?: Record<string, LivePriceTick>;
+  wsStreaming?: boolean;
   onCycleTickInterval?: () => void;
   onPaperTrade: (prefill: OrderPrefillPayload) => void;
   onOpenOptionChain?: (symbol: string) => void;
@@ -76,6 +77,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
   onUpdatePreferences,
   isOnline,
   liveTicks = {},
+  wsStreaming = false,
   onCycleTickInterval,
   onPaperTrade,
   onOpenOptionChain,
@@ -563,28 +565,29 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
               <h2 style={{ margin: 0, fontSize: 20, letterSpacing: '-0.02em' }}>{symbol}</h2>
               <StatusBadge label={freshness} tone={freshnessToTone(freshness)} />
               <StatusBadge label={`TF: ${preferences.defaultTimeframe}`} tone="info" />
+              {spotIndexMeta ? <StatusBadge label="SPOT INDEX" tone="info" /> : null}
               {stockMeta?.isFno ? <StatusBadge label="NSE F&O" tone="info" /> : null}
               {sectorMeta ? <StatusBadge label={sectorMeta.name} tone="neutral" /> : null}
             </div>
             <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>
-              {stockMeta?.name || symbol}
+              {spotIndexMeta?.name || stockMeta?.name || symbol}
               {stockMeta?.marketCapCr ? ` · Est. Market Cap: ₹${stockMeta.marketCapCr.toLocaleString('en-IN')} Cr` : ''}
             </div>
           </div>
 
           <div style={{ textAlign: 'right' }}>
             <div className="mono" style={{ fontSize: 22, fontWeight: 700 }}>
-              {quote ? `₹${displayQuote ? displayQuote.lastPrice : quote.lastPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}
+              {displayQuote ? `₹${displayQuote.lastPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}
             </div>
             <div
-              className={`mono ${quote ? (quote.change >= 0 ? 'text-up' : 'text-down') : ''}`}
+              className={`mono ${displayQuote ? (displayQuote.change >= 0 ? 'text-up' : 'text-down') : ''}`}
               style={{ fontSize: 13, fontWeight: 600 }}
             >
-              {quote ? (
+              {displayQuote ? (
                 <>
-                  {quote.change >= 0 ? '+' : ''}
-                  {quote.change.toFixed(2)} ({quote.changePercent >= 0 ? '+' : ''}
-                  {quote.changePercent.toFixed(2)}%)
+                  {displayQuote.change >= 0 ? '+' : ''}
+                  {displayQuote.change.toFixed(2)} ({displayQuote.changePercent >= 0 ? '+' : ''}
+                  {displayQuote.changePercent.toFixed(2)}%)
                 </>
               ) : (
                 <span style={{ color: 'var(--text-muted)' }}>Quote unavailable</span>
@@ -631,7 +634,8 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
         liveTick={liveTicks[symbol.toUpperCase()] || liveTicks[symbol] || null}
         liveFormingEnabled={preferences.liveTickerEnabled}
         onToggleLiveForming={() => onUpdatePreferences({ liveTickerEnabled: !preferences.liveTickerEnabled })}
-        liveTickIntervalSec={preferences.liveTickIntervalSec}
+        liveTickIntervalMs={preferences.liveTickIntervalMs}
+        wsStreaming={wsStreaming}
         onCycleLiveTickInterval={onCycleTickInterval}
       />
 
@@ -745,7 +749,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
       <div className="grid-auto-2">
         <Card
           title={`11-Strategy Engine Output (${engineSignalsForSymbol.length})`}
-          subtitle="Evaluated live on this symbol's candles across all enabled Phase 4 strategies."
+          subtitle="Evaluated live on this symbol's candles across all enabled quantitative strategies."
         >
           {engineSignalsForSymbol.length === 0 ? (
             <EmptyState

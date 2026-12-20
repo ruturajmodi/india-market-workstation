@@ -10,7 +10,7 @@ import {
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
-import { AVAILABLE_INDEX_PRESETS } from '../../config/appConfig';
+import { AVAILABLE_INDEX_PRESETS, DEFAULT_INDEX_CARDS } from '../../config/appConfig';
 import { formatIstTimestamp } from '../../config/marketHours';
 import { ExchangeCode, IndexCardConfig, MarketSessionInfo, NormalizedQuote } from '../../types/market';
 import { Modal } from '../common/Modal';
@@ -347,10 +347,7 @@ export const IndexCardsStrip: React.FC<IndexCardsStripProps> = ({
             <button
               type="button"
               className="btn"
-              onClick={() => {
-                void onResetCards();
-                setManageOpen(false);
-              }}
+              onClick={() => { setDraftCards(DEFAULT_INDEX_CARDS.map((c) => ({ ...c }))); void onResetCards(); setManageOpen(false); }}
             >
               <RotateCcw size={14} />
               Reset Defaults
