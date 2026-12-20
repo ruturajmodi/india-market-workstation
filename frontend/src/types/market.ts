@@ -390,7 +390,6 @@ export interface ScannerRawItem {
   isSpotIndex?: boolean;
   universes: StockUniverseTier[];
   avgVolume: number;
-  isSpotIndex?: boolean;
   quote: NormalizedQuote;
   candles: NormalizedCandle[];
 }

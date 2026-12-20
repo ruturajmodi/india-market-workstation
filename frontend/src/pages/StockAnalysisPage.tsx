@@ -13,7 +13,7 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
-import { NSE_SECTOR_MAP, NSE_STOCKS, NSE_STOCK_MAP } from '../config/nseUniverse';
+import { NSE_SECTOR_MAP, NSE_STOCKS, NSE_STOCK_MAP, SPOT_INDEX_MAP, SPOT_INDEX_UNIVERSE, isSpotIndexSymbol } from '../config/nseUniverse';
 import { formatIstTimestamp } from '../config/marketHours';
 import { marketDataManager } from '../services/marketData';
 import { newsService } from '../services/newsService';
@@ -36,6 +36,7 @@ import { OrderPrefillPayload } from '../types/trading';
 import { buildDemoBatchQuotes, buildDemoCandles } from '../utils/demoMarketData';
 import { formatCrores, formatIndianVolume } from '../utils/heatmapAnalytics';
 import { generateChartSignalMarkers } from '../utils/scannerEngine';
+import { LivePriceTick } from '../utils/liveCandleEngine';
 import { evaluateSignalEngine } from '../utils/signalEngine';
 import {
   buildStockPlaybooks,
@@ -58,6 +59,8 @@ interface StockAnalysisPageProps {
   preferences: UserPreferences;
   onUpdatePreferences: (patch: Partial<UserPreferences>) => void;
   isOnline: boolean;
+  liveTicks?: Record<string, LivePriceTick>;
+  onCycleTickInterval?: () => void;
   onPaperTrade: (prefill: OrderPrefillPayload) => void;
   onOpenOptionChain?: (symbol: string) => void;
   onNavigate: (route: NavRouteId) => void;
@@ -72,6 +75,8 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
   preferences,
   onUpdatePreferences,
   isOnline,
+  liveTicks = {},
+  onCycleTickInterval,
   onPaperTrade,
   onOpenOptionChain,
   onNavigate,
@@ -93,9 +98,13 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
   const [wlFeedback, setWlFeedback] = useState<string | null>(null);
   const [symbolNews, setSymbolNews] = useState<NewsArticle[]>([]);
 
+  const spotIndexMeta = SPOT_INDEX_MAP[symbol.toUpperCase()];
   const stockMeta = NSE_STOCK_MAP[symbol];
   const sectorMeta = stockMeta ? NSE_SECTOR_MAP[stockMeta.sectorId] : null;
-  const allStockSymbols = useMemo(() => NSE_STOCKS.map((s) => s.symbol), []);
+  const allStockSymbols = useMemo(
+    () => [...SPOT_INDEX_UNIVERSE.map((idx) => idx.symbol), ...NSE_STOCKS.map((s) => s.symbol)],
+    []
+  );
 
   const activeFocusedSignal =
     focusedSignal && focusedSignal.symbol === symbol ? focusedSignal : null;
@@ -219,12 +228,13 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
       items: [
         {
           symbol,
-          name: stockMeta?.name || symbol,
-          sectorId: stockMeta?.sectorId || 'OTHER',
-          sectorName: sectorMeta?.name || 'NSE Equity',
-          isFno: Boolean(stockMeta?.isFno),
-          universes: stockMeta?.universes || ['NIFTY_500'],
-          avgVolume: stockMeta?.avgVolume || 1000000,
+          name: spotIndexMeta?.name || stockMeta?.name || symbol,
+          sectorId: spotIndexMeta ? 'INDEX' : stockMeta?.sectorId || 'OTHER',
+          sectorName: spotIndexMeta ? 'SPOT INDEX' : sectorMeta?.name || 'NSE Equity',
+          isFno: Boolean(spotIndexMeta || stockMeta?.isFno),
+          isSpotIndex: isSpotIndexSymbol(symbol),
+          universes: spotIndexMeta?.universes || stockMeta?.universes || ['NIFTY_500'],
+          avgVolume: spotIndexMeta ? 0 : stockMeta?.avgVolume || 1000000,
           quote,
           candles,
         },
@@ -239,6 +249,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
     quote,
     candles,
     symbol,
+    spotIndexMeta,
     stockMeta,
     sectorMeta,
     preferences.defaultTimeframe,
@@ -617,6 +628,11 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
         onDeleteDrawing={handleDeleteDrawing}
         showAnalysisTools
         activeSignal={activeFocusedSignal}
+        liveTick={liveTicks[symbol.toUpperCase()] || liveTicks[symbol] || null}
+        liveFormingEnabled={preferences.liveTickerEnabled}
+        onToggleLiveForming={() => onUpdatePreferences({ liveTickerEnabled: !preferences.liveTickerEnabled })}
+        liveTickIntervalSec={preferences.liveTickIntervalSec}
+        onCycleLiveTickInterval={onCycleTickInterval}
       />
 
       {/* Technical Indicators + Support & Resistance */}

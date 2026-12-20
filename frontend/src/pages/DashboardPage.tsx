@@ -24,6 +24,8 @@ interface DashboardPageProps {
   sessionInfo: MarketSessionInfo;
   apiHealth: ApiHealthSnapshot;
   isOnline: boolean;
+  liveTicks?: Record<string, LivePriceTick>;
+  onCycleTickInterval?: () => void;
   onOpenStockAnalysis: (symbol: string) => void;
   onNavigate: (route: NavRouteId) => void;
 }
@@ -34,6 +36,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   sessionInfo,
   apiHealth,
   isOnline,
+  liveTicks = {},
+  onCycleTickInterval,
   onOpenStockAnalysis,
   onNavigate,
 }) => {

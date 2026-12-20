@@ -142,6 +142,8 @@ export const App: React.FC = () => {
           sessionInfo={sessionInfo}
           apiHealth={health}
           isOnline={isOnline}
+          liveTicks={liveTicker.ticksBySymbol}
+          onCycleTickInterval={handleCycleTickInterval}
           onOpenStockAnalysis={(sym) => handleOpenStockAnalysis(sym, 'dashboard')}
           onNavigate={setActiveRoute}
         />
@@ -253,6 +255,8 @@ export const App: React.FC = () => {
           preferences={preferences}
           onUpdatePreferences={updatePreferences}
           isOnline={isOnline}
+          liveTicks={liveTicker.ticksBySymbol}
+          onCycleTickInterval={handleCycleTickInterval}
           onPaperTrade={handlePaperTradePrefill}
           onOpenOptionChain={handleOpenOptionChain}
           onNavigate={setActiveRoute}
