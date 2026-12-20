@@ -1,4 +1,4 @@
-import { APP_CONFIG } from '../config/appConfig';
+import { normalizeEndpointUrl, resolveEffectiveApiUrl } from '../config/appConfig';
 import {
   InAppToastMessage,
   NotificationChannelId,
@@ -57,8 +57,8 @@ class NotificationService {
     apiBaseUrl: string,
     workerBaseUrl: string
   ): Promise<ServerNotifyChannelsStatus> {
-    const cleanApi = (apiBaseUrl || APP_CONFIG.defaultApiBaseUrl).trim().replace(/\/+$/, '');
-    const cleanWorker = workerBaseUrl.trim().replace(/\/+$/, '');
+    const cleanApi = resolveEffectiveApiUrl(apiBaseUrl, '');
+    const cleanWorker = normalizeEndpointUrl(workerBaseUrl);
 
     // Check Backend first
     if (cleanApi) {
@@ -157,8 +157,8 @@ class NotificationService {
 
     // 3. Telegram Bot (strictly server/worker-side; zero secrets in frontend)
     if (params.channels.includes('telegram') && params.prefs.telegramEnabled) {
-      const cleanApi = (params.apiBaseUrl || APP_CONFIG.defaultApiBaseUrl).trim().replace(/\/+$/, '');
-      const cleanWorker = params.workerBaseUrl.trim().replace(/\/+$/, '');
+      const cleanApi = resolveEffectiveApiUrl(params.apiBaseUrl, '');
+      const cleanWorker = normalizeEndpointUrl(params.workerBaseUrl);
       const endpoint = cleanWorker
         ? `${cleanWorker}/notify/telegram`
         : cleanApi
@@ -193,7 +193,7 @@ class NotificationService {
 
     // 4. Custom Webhook (server-side)
     if (params.channels.includes('webhook') && params.prefs.webhookEnabled) {
-      const cleanApi = (params.apiBaseUrl || APP_CONFIG.defaultApiBaseUrl).trim().replace(/\/+$/, '');
+      const cleanApi = resolveEffectiveApiUrl(params.apiBaseUrl, params.workerBaseUrl);
       if (!cleanApi) {
         errors.push('Webhook: No Backend API URL configured.');
       } else {

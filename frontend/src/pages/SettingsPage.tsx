@@ -545,7 +545,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
           <NotificationSettingsPanel
             prefs={preferences.notificationPrefs}
-            apiBaseUrl={preferences.apiBaseUrlOverride}
+            apiBaseUrl={effectiveEndpoint}
             workerBaseUrl={preferences.workerBaseUrl}
             onChangePrefs={(next) => onUpdatePreferences({ notificationPrefs: next })}
           />

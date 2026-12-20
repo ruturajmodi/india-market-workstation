@@ -145,15 +145,16 @@ export class YahooProvider implements IBackendMarketProvider {
     const q = result.indicators?.quote?.[0];
     if (!q) return [];
 
-    const candles: NormalizedCandle[] = [];
+    const dedupByTime = new Map<number, NormalizedCandle>();
     for (let i = 0; i < timestamps.length; i += 1) {
+      const t = timestamps[i];
       const o = q.open?.[i];
       const h = q.high?.[i];
       const l = q.low?.[i];
       const c = q.close?.[i];
-      if (o == null || h == null || l == null || c == null) continue;
-      candles.push({
-        time: timestamps[i],
+      if (!Number.isFinite(t) || o == null || h == null || l == null || c == null) continue;
+      dedupByTime.set(t, {
+        time: t,
         open: Number(o.toFixed(2)),
         high: Number(h.toFixed(2)),
         low: Number(l.toFixed(2)),
@@ -161,7 +162,7 @@ export class YahooProvider implements IBackendMarketProvider {
         volume: Number(q.volume?.[i] ?? 0),
       });
     }
-    return candles.sort((a, b) => a.time - b.time);
+    return Array.from(dedupByTime.values()).sort((a, b) => a.time - b.time);
   }
 
   public async getQuote(symbol: string): Promise<NormalizedQuote> {

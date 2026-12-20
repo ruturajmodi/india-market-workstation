@@ -163,7 +163,7 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
 
     const isDark = theme === 'dark';
     const chart = createChart(el, {
-      width: el.clientWidth,
+      width: Math.max(260, el.clientWidth || 320),
       height,
       layout: {
         background: { type: ColorType.Solid, color: isDark ? '#111827' : '#ffffff' },
@@ -219,6 +219,12 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
     }
 
     if (candles.length === 0) return;
+    const dedupMap = new Map<number, NormalizedCandle>();
+    for (const c of candles) {
+      if (Number.isFinite(c.time) && Number.isFinite(c.close)) dedupMap.set(c.time, c);
+    }
+    const safeCandles = Array.from(dedupMap.values()).sort((a, b) => a.time - b.time);
+    if (safeCandles.length === 0) return;
 
     if (seriesKind === 'candlestick') {
       const s = chart.addCandlestickSeries({
@@ -229,7 +235,7 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
         wickDownColor: '#b91c1c',
       });
       s.setData(
-        candles.map((c) => ({
+        safeCandles.map((c) => ({
           time: c.time as UTCTimestamp,
           open: c.open,
           high: c.high,
@@ -240,7 +246,7 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
       baseSeriesRef.current = s;
     } else if (seriesKind === 'line') {
       const s = chart.addLineSeries({ color: '#1e40af', lineWidth: 2 });
-      s.setData(candles.map((c) => ({ time: c.time as UTCTimestamp, value: c.close })));
+      s.setData(safeCandles.map((c) => ({ time: c.time as UTCTimestamp, value: c.close })));
       baseSeriesRef.current = s;
     } else {
       const s = chart.addAreaSeries({
@@ -249,7 +255,7 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
         bottomColor: 'rgba(30, 64, 175, 0.01)',
         lineWidth: 2,
       });
-      s.setData(candles.map((c) => ({ time: c.time as UTCTimestamp, value: c.close })));
+      s.setData(safeCandles.map((c) => ({ time: c.time as UTCTimestamp, value: c.close })));
       baseSeriesRef.current = s;
     }
 
@@ -498,7 +504,7 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
 
     const isDark = theme === 'dark';
     const oscChart = createChart(el, {
-      width: el.clientWidth,
+      width: Math.max(260, el.clientWidth || 320),
       height: 135,
       layout: {
         background: { type: ColorType.Solid, color: isDark ? '#111827' : '#ffffff' },

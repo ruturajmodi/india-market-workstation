@@ -70,7 +70,7 @@ export const OptionsPage: React.FC<OptionsPageProps> = ({
     expiryDate,
     demoMode: preferences.demoModeEnabled,
     isOnline,
-    apiBaseUrlOverride: preferences.apiBaseUrlOverride,
+    apiBaseUrlOverride: preferences.apiBaseUrlOverride || preferences.workerBaseUrl,
     workerBaseUrl: preferences.workerBaseUrl,
     optionChainSource: preferences.optionChainSource,
   });

@@ -59,6 +59,11 @@ export default defineConfig(({ mode }) => {
               urlPattern: /\/api\/.*/i,
               handler: 'NetworkOnly',
             },
+            {
+              // CRITICAL: Never serve stale Cloudflare Worker market responses offline
+              urlPattern: /^https:\/\/.*\.workers\.dev\/.*/i,
+              handler: 'NetworkOnly',
+            },
           ],
         },
         devOptions: {

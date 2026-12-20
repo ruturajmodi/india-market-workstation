@@ -108,7 +108,10 @@ class MarketDataManager {
           message.includes('not configured') ||
           message.includes('disabled') ||
           message.includes('UPSTOX_ACCESS_TOKEN') ||
-          message.includes('not found')
+          message.includes('not found') ||
+          message.includes('Not available on Yahoo') ||
+          message.includes('No Backend API') ||
+          message.includes('not F&O')
         ) {
           throw err;
         }
@@ -272,12 +275,14 @@ class MarketDataManager {
       return this.executeWithRetry(() => this.adapter.getFnoUnderlyings(forceRefresh));
     }
 
-    // Auto mode: prefer configured Cloudflare Worker first, then fall back to Backend API
+    // Auto mode: prefer configured Cloudflare Worker first; only fall back to Backend API if distinct & set
+    const distinctBackendReady =
+      Boolean(this.adapter.getBaseUrl()) && this.adapter.getBaseUrl() !== this.workerAdapter.getWorkerUrl();
     if (workerReady) {
       try {
         return await this.executeWithRetry(() => this.workerAdapter.getFnoUnderlyings(forceRefresh));
-      } catch {
-        // Fall through to Backend API
+      } catch (workerErr) {
+        if (!distinctBackendReady) throw workerErr;
       }
     }
     return this.executeWithRetry(() => this.adapter.getFnoUnderlyings(forceRefresh));
@@ -312,9 +317,12 @@ class MarketDataManager {
     } else if (mode === 'backend') {
       data = await this.executeWithRetry(() => this.adapter.getOptionChain(symbol, expiryDate));
     } else if (workerReady) {
+      const distinctBackendReady =
+        Boolean(this.adapter.getBaseUrl()) && this.adapter.getBaseUrl() !== this.workerAdapter.getWorkerUrl();
       try {
         data = await this.executeWithRetry(() => this.workerAdapter.getOptionChain(symbol, expiryDate));
       } catch (workerErr) {
+        if (!distinctBackendReady) throw workerErr;
         try {
           data = await this.executeWithRetry(() => this.adapter.getOptionChain(symbol, expiryDate));
         } catch {

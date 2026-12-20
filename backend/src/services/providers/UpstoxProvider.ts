@@ -9,6 +9,8 @@ import {
 } from './ProviderInterface';
 
 interface UpstoxV3QuoteItem {
+  instrument_token?: string;
+  symbol?: string;
   last_price?: number;
   net_change?: number;
   volume?: number;
@@ -24,8 +26,9 @@ interface UpstoxV3QuoteItem {
   };
 }
 
-function formatDateYmd(date: Date): string {
-  return date.toISOString().slice(0, 10);
+function formatDateYmdIst(date: Date): string {
+  const ist = new Date(date.getTime() + 19800 * 1000);
+  return ist.toISOString().slice(0, 10);
 }
 
 function mapTimeframeToUpstoxV3(timeframe: string): {
@@ -44,7 +47,7 @@ function mapTimeframeToUpstoxV3(timeframe: string): {
     case '15m':
       return { unit: 'minutes', interval: 15, lookbackDays: 14, useIntradayMerge: true };
     case '30m':
-      return { unit: 'minutes', interval: 30, lookbackDays: 30, useIntradayMerge: true };
+      return { unit: 'minutes', interval: 30, lookbackDays: 25, useIntradayMerge: true };
     case '1h':
       return { unit: 'hours', interval: 1, lookbackDays: 60, useIntradayMerge: true };
     case '4h':
@@ -164,8 +167,23 @@ export class UpstoxProvider implements IBackendMarketProvider {
     const body = (await response.json()) as { status?: string; data?: Record<string, UpstoxV3QuoteItem> };
     const dataMap = body.data || {};
 
+    // Upstox v3 keys dataMap by trading symbol (e.g. "NSE_EQ:RELIANCE") while storing canonical
+    // "NSE_EQ|INE002A01018" inside item.instrument_token. Index by BOTH for 100% reliable matching.
+    const byToken = new Map<string, UpstoxV3QuoteItem>();
+    for (const [mapKey, val] of Object.entries(dataMap)) {
+      if (!val) continue;
+      byToken.set(mapKey, val);
+      byToken.set(mapKey.replace(':', '|'), val);
+      if (val.instrument_token) {
+        byToken.set(val.instrument_token, val);
+        byToken.set(val.instrument_token.replace('|', ':'), val);
+      }
+    }
+
     for (const [colonKey, meta] of keyToSymbol.entries()) {
-      const item = dataMap[colonKey];
+      const pipeKey = colonKey.replace(':', '|');
+      const symColonKey = `${meta.exchange}_EQ:${meta.symbol}`;
+      const item = byToken.get(pipeKey) || byToken.get(colonKey) || byToken.get(symColonKey);
       if (item && typeof item.last_price === 'number') {
         result[meta.symbol] = this.normalizeQuoteItem(meta.symbol, meta.exchange, item);
       }
@@ -227,9 +245,9 @@ export class UpstoxProvider implements IBackendMarketProvider {
     const fromDate = new Date(Date.now() - tf.lookbackDays * 86400 * 1000);
     const encodedKey = encodeURIComponent(inst.upstoxKey);
 
-    const histUrl = `https://api.upstox.com/v3/historical-candle/${encodedKey}/${tf.unit}/${tf.interval}/${formatDateYmd(
+    const histUrl = `https://api.upstox.com/v3/historical-candle/${encodedKey}/${tf.unit}/${tf.interval}/${formatDateYmdIst(
       toDate
-    )}/${formatDateYmd(fromDate)}`;
+    )}/${formatDateYmdIst(fromDate)}`;
 
     const histResp = await fetch(histUrl, { headers: this.getHeaders() });
     if (!histResp.ok) {

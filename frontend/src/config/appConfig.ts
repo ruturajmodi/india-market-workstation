@@ -11,11 +11,16 @@ import { NavItem } from '../types/navigation';
 export const APP_CONFIG = {
   appName: 'India Market Workstation',
   shortName: 'Market Desk',
-  version: '2.0.1',
+  version: '2.0.2',
   currentPhase: 17,
   timezone: 'Asia/Kolkata',
   dateFormat: 'DD-MM-YYYY',
-  defaultApiBaseUrl: (import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000').replace(/\/$/, ''),
+  defaultApiBaseUrl: (
+    import.meta.env.VITE_API_BASE_URL ||
+    (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+      ? 'http://localhost:4000'
+      : '')
+  ).replace(/\/$/, ''),
   requestTimeoutMs: 12000,
   maxRetryAttempts: 2,
   clientCacheTtlMs: 10000,

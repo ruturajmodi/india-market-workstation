@@ -70,26 +70,24 @@ export const ApiHealthMonitorPanel: React.FC<ApiHealthMonitorPanelProps> = ({
     })),
     {
       id: 'cloudflare-worker',
-      providerName: 'Cloudflare Worker (Option Chain / RSS / Telegram)',
+      providerName: 'Cloudflare Worker (All-in-One: Yahoo / Upstox / Option Chain / RSS)',
       connectionStatus: !workerBaseUrl
         ? 'UNCONFIGURED'
         : workerHealth?.ok
         ? workerHealth.configured
-          ? 'CONNECTED'
-          : 'DEGRADED'
+          ? 'CONNECTED (LIVE)'
+          : 'CONNECTED (YAHOO DELAYED)'
         : 'OFFLINE',
       tone: !workerBaseUrl
         ? 'neutral'
         : workerHealth?.ok
-        ? workerHealth.configured
-          ? 'positive'
-          : 'warning'
+        ? 'positive'
         : 'negative',
       lastSuccessfulUpdate: workerHealth?.ok ? workerHealth.timestamp : null,
       lastError: !workerBaseUrl
         ? 'No Worker URL set in Settings.'
-        : workerHealth?.error || (workerHealth && !workerHealth.configured ? 'Worker reachable, UPSTOX_ACCESS_TOKEN secret missing.' : null),
-      dataDelay: workerHealth?.configured ? '0s (Edge Live / 15s cache)' : 'N/A',
+        : workerHealth?.error || (workerHealth && !workerHealth.configured ? 'Yahoo Delayed + RSS active; add UPSTOX_ACCESS_TOKEN Secret for LIVE quotes & Option Chain.' : null),
+      dataDelay: workerHealth?.configured ? '0s (Upstox Live / 15s cache)' : workerHealth?.ok ? '~15 min (Yahoo Delayed)' : 'N/A',
       requestStatus: workerHealth?.latencyMs !== undefined ? `200 OK (${workerHealth.latencyMs}ms)` : workerBaseUrl ? 'FAILED' : 'IDLE',
     },
   ];

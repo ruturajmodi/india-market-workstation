@@ -6,28 +6,34 @@ import { liveBrokerClient } from '../services/broker/liveBrokerClient';
 import { marketDataManager } from '../services/marketData';
 import { UserPreferences } from '../types/preferences';
 
-export function usePreferences() {
-  const [preferences, setPreferences] = useState<UserPreferences>(() =>
-    localStorageService.getPreferences()
+function applyEndpointPreferencesSync(prefs: UserPreferences): void {
+  const effectiveApiUrl = resolveEffectiveApiUrl(
+    prefs.apiBaseUrlOverride,
+    prefs.workerBaseUrl
   );
+  marketDataManager.configure({
+    apiBaseUrl: effectiveApiUrl,
+    activeProvider: prefs.activeProvider,
+    workerBaseUrl: prefs.workerBaseUrl,
+    optionChainSource: prefs.optionChainSource,
+  });
+  apiHealthService.setApiBaseUrl(effectiveApiUrl);
+  liveBrokerClient.setBaseUrl(effectiveApiUrl);
+}
+
+export function usePreferences() {
+  const [preferences, setPreferences] = useState<UserPreferences>(() => {
+    const loaded = localStorageService.getPreferences();
+    applyEndpointPreferencesSync(loaded);
+    return loaded;
+  });
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', preferences.theme);
   }, [preferences.theme]);
 
   useEffect(() => {
-    const effectiveApiUrl = resolveEffectiveApiUrl(
-      preferences.apiBaseUrlOverride,
-      preferences.workerBaseUrl
-    );
-    marketDataManager.configure({
-      apiBaseUrl: effectiveApiUrl,
-      activeProvider: preferences.activeProvider,
-      workerBaseUrl: preferences.workerBaseUrl,
-      optionChainSource: preferences.optionChainSource,
-    });
-    apiHealthService.setApiBaseUrl(effectiveApiUrl);
-    liveBrokerClient.setBaseUrl(effectiveApiUrl);
+    applyEndpointPreferencesSync(preferences);
   }, [
     preferences.apiBaseUrlOverride,
     preferences.activeProvider,
@@ -37,25 +43,14 @@ export function usePreferences() {
 
   const updatePreferences = useCallback((patch: Partial<UserPreferences>) => {
     const updated = localStorageService.savePreferences(patch);
-    // Apply endpoint changes synchronously before any immediate health check fires
-    const effectiveApiUrl = resolveEffectiveApiUrl(
-      updated.apiBaseUrlOverride,
-      updated.workerBaseUrl
-    );
-    marketDataManager.configure({
-      apiBaseUrl: effectiveApiUrl,
-      activeProvider: updated.activeProvider,
-      workerBaseUrl: updated.workerBaseUrl,
-      optionChainSource: updated.optionChainSource,
-    });
-    apiHealthService.setApiBaseUrl(effectiveApiUrl);
-    liveBrokerClient.setBaseUrl(effectiveApiUrl);
+    applyEndpointPreferencesSync(updated);
     setPreferences(updated);
     return updated;
   }, []);
 
   const resetPreferences = useCallback(() => {
     const fresh = localStorageService.resetPreferences();
+    applyEndpointPreferencesSync(fresh);
     setPreferences(fresh);
     return fresh;
   }, []);

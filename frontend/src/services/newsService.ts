@@ -1,4 +1,4 @@
-import { APP_CONFIG } from '../config/appConfig';
+import { APP_CONFIG, normalizeEndpointUrl, resolveEffectiveApiUrl } from '../config/appConfig';
 import { NSE_STOCKS } from '../config/nseUniverse';
 import { NewsArticle, NewsFeedResponse } from '../types/newsAlerts';
 
@@ -114,7 +114,7 @@ class NewsService {
     const q = options.forceRefresh ? '?refresh=true' : '';
     const errors: string[] = [];
 
-    const workerUrl = options.workerBaseUrl.trim().replace(/\/+$/, '');
+    const workerUrl = normalizeEndpointUrl(options.workerBaseUrl);
     if (workerUrl) {
       try {
         const res = await this.fetchFromEndpoint(`${workerUrl}/news${q}`, 'Cloudflare Worker RSS');
@@ -125,8 +125,8 @@ class NewsService {
       }
     }
 
-    const apiUrl = (options.apiBaseUrl || APP_CONFIG.defaultApiBaseUrl).trim().replace(/\/+$/, '');
-    if (apiUrl) {
+    const apiUrl = resolveEffectiveApiUrl(options.apiBaseUrl, '');
+    if (apiUrl && apiUrl !== workerUrl) {
       try {
         const res = await this.fetchFromEndpoint(`${apiUrl}/api/news${q}`, 'Backend RSS Proxy');
         this.cachedFeed = { data: res, expiresAt: Date.now() + 180000 };

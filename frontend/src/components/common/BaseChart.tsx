@@ -42,9 +42,17 @@ const ChartCanvas: React.FC<{
     const el = containerRef.current;
     if (!el || candles.length === 0) return;
 
+    // Deduplicate by timestamp & sort strictly ascending to prevent lightweight-charts assertion crashes
+    const cleanMap = new Map<number, NormalizedCandle>();
+    for (const c of candles) {
+      if (Number.isFinite(c.time) && Number.isFinite(c.close)) cleanMap.set(c.time, c);
+    }
+    const safeCandles = Array.from(cleanMap.values()).sort((a, b) => a.time - b.time);
+    if (safeCandles.length === 0) return;
+
     const isDark = theme === 'dark';
     const chart = createChart(el, {
-      width: el.clientWidth,
+      width: Math.max(260, el.clientWidth || 320),
       height,
       layout: {
         background: { type: ColorType.Solid, color: isDark ? '#111827' : '#ffffff' },
@@ -77,7 +85,7 @@ const ChartCanvas: React.FC<{
         wickUpColor: '#15803d',
         wickDownColor: '#b91c1c',
       });
-      const data: CandlestickData<UTCTimestamp>[] = candles.map((c) => ({
+      const data: CandlestickData<UTCTimestamp>[] = safeCandles.map((c) => ({
         time: c.time as UTCTimestamp,
         open: c.open,
         high: c.high,
@@ -90,7 +98,7 @@ const ChartCanvas: React.FC<{
         color: '#1e40af',
         lineWidth: 2,
       });
-      const data: LineData<UTCTimestamp>[] = candles.map((c) => ({
+      const data: LineData<UTCTimestamp>[] = safeCandles.map((c) => ({
         time: c.time as UTCTimestamp,
         value: c.close,
       }));
@@ -102,7 +110,7 @@ const ChartCanvas: React.FC<{
         bottomColor: 'rgba(30, 64, 175, 0.01)',
         lineWidth: 2,
       });
-      const data: AreaData<UTCTimestamp>[] = candles.map((c) => ({
+      const data: AreaData<UTCTimestamp>[] = safeCandles.map((c) => ({
         time: c.time as UTCTimestamp,
         value: c.close,
       }));
