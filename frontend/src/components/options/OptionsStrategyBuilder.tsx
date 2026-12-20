@@ -305,10 +305,15 @@ export const OptionsStrategyBuilder: React.FC<OptionsStrategyBuilderProps> = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!snapshot || legs.length === 0 || !strategyName.trim()) return;
+    if (!snapshot || legs.length === 0) {
+      setSaveNotice('Add at least 1 option leg first.');
+      return;
+    }
+    const finalName =
+      strategyName.trim() || `${snapshot.underlying} ${legs.length}-Leg Strategy`;
     await onSaveStrategy({
       id: `optstrat-${Date.now()}`,
-      name: strategyName.trim(),
+      name: finalName,
       underlying: snapshot.underlying,
       expiryDate: snapshot.expiryDate,
       lotSize: snapshot.lotSize,
@@ -316,6 +321,7 @@ export const OptionsStrategyBuilder: React.FC<OptionsStrategyBuilderProps> = ({
       updatedAt: new Date().toISOString(),
     });
     setStrategyName('');
+    setSaveNotice(`Saved "${finalName}" to IndexedDB.`);
   };
 
   if (!snapshot) {

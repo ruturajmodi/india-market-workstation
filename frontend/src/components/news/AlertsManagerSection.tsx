@@ -258,6 +258,11 @@ export const AlertsManagerSection: React.FC<AlertsManagerSectionProps> = ({
           </button>
         }
       >
+        {createNotice ? (
+          <div className="disclaimer-strip" role="status" style={{ fontSize: 12, marginBottom: 10 }}>
+            <span>{createNotice}</span>
+          </div>
+        ) : null}
         <form noValidate onSubmit={(e) => void handleCreate(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="scanner-controls-grid">
             <div className="control-field">
