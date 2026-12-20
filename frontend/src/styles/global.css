@@ -2747,3 +2747,215 @@ textarea {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* =========================================================
+   v2.1.0 — LIVE MARKET TICKER BAR & LIVE FORMING CANDLES
+   ========================================================= */
+.live-ticker-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  overflow: hidden;
+  min-height: 36px;
+}
+
+.live-ticker-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding-right: 8px;
+  border-right: 1px solid var(--border-subtle);
+}
+
+.live-ticker-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.live-ticker-badge.is-live {
+  background: var(--market-up-bg);
+  color: var(--market-up);
+  border: 1px solid rgba(21, 128, 61, 0.28);
+}
+
+.live-ticker-badge.is-demo {
+  background: var(--status-warn-bg);
+  color: var(--status-warn);
+  border: 1px solid var(--status-warn-border);
+}
+
+.live-ticker-badge.is-paused {
+  background: var(--bg-surface-subtle);
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+}
+
+.ticker-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  min-width: 24px;
+  padding: 0 5px;
+  border-radius: 5px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ticker-ctrl-btn:hover {
+  border-color: var(--accent-primary);
+  color: var(--text-primary);
+}
+
+.live-ticker-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: 1;
+  min-width: 0;
+  padding: 1px 0;
+}
+
+.live-ticker-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.live-ticker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.15s ease, background-color 0.25s ease;
+}
+
+.live-ticker-chip:hover {
+  border-color: var(--accent-primary);
+}
+
+.ticker-sym {
+  font-weight: 700;
+  font-size: 11px;
+  color: var(--text-primary);
+}
+
+.ticker-ltp {
+  font-weight: 600;
+  font-size: 11.5px;
+}
+
+.ticker-chg {
+  font-weight: 600;
+  font-size: 11px;
+}
+
+@keyframes imw-flash-up {
+  0% { background-color: rgba(21, 128, 61, 0.26); border-color: rgba(21, 128, 61, 0.55); }
+  100% { background-color: var(--bg-surface-subtle); border-color: var(--border-subtle); }
+}
+
+@keyframes imw-flash-down {
+  0% { background-color: rgba(185, 28, 28, 0.24); border-color: rgba(185, 28, 28, 0.52); }
+  100% { background-color: var(--bg-surface-subtle); border-color: var(--border-subtle); }
+}
+
+.tick-flash-up {
+  animation: imw-flash-up 0.65s ease-out;
+}
+
+.tick-flash-down {
+  animation: imw-flash-down 0.65s ease-out;
+}
+
+@keyframes imw-pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.86); }
+}
+
+.pulse-dot-icon {
+  animation: imw-pulse-dot 1.4s ease-in-out infinite;
+}
+
+.forming-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: var(--market-up-bg);
+  color: var(--market-up);
+  border: 1px solid rgba(21, 128, 61, 0.3);
+}
+
+.forming-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--market-up);
+  animation: imw-pulse-dot 1.1s ease-in-out infinite;
+}
+
+.btn-live-on {
+  background: var(--market-up-bg);
+  color: var(--market-up);
+  border-color: rgba(21, 128, 61, 0.4);
+  font-weight: 600;
+}
+
+.btn-inline-rt {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-inline-rt:hover {
+  border-color: var(--accent-primary);
+  color: var(--text-primary);
+}
+
+@media (max-width: 640px) {
+  .live-ticker-bar {
+    padding: 4px 8px;
+    gap: 6px;
+  }
+  .live-ticker-chip {
+    padding: 2px 7px;
+    font-size: 11px;
+  }
+}

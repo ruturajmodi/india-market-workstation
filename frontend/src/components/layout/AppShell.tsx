@@ -59,6 +59,7 @@ interface AppShellProps {
   pwa: PwaLifecycleState;
   unreadAlertsCount?: number;
   onOpenAlerts?: () => void;
+  tickerSlot?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -78,6 +79,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   pwa,
   unreadAlertsCount,
   onOpenAlerts,
+  tickerSlot,
   children,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -154,6 +156,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           unreadAlertsCount={unreadAlertsCount}
           onOpenAlerts={onOpenAlerts}
         />
+        {tickerSlot}
         <PwaBanners isOnline={isOnline} pwa={pwa} />
         <main className="main-content">{children}</main>
         <InAppToastHost />

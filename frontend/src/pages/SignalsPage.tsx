@@ -56,6 +56,7 @@ export const SignalsPage: React.FC<SignalsPageProps> = ({
   onNavigate,
 }) => {
   const [activeTab, setActiveTab] = useState<SignalsFeedTab>('latest');
+  const [instrumentFilter, setInstrumentFilter] = useState<'ALL' | 'SPOT_INDEX' | 'STOCK'>('ALL');
   const [strategyFilter, setStrategyFilter] = useState<'ALL' | StrategyId>('ALL');
   const [directionFilter, setDirectionFilter] = useState<'ALL' | SignalDirection>('ALL');
   const [minScoreStr, setMinScoreStr] = useState('');
@@ -110,6 +111,8 @@ export const SignalsPage: React.FC<SignalsPageProps> = ({
     const minScore = minScoreStr !== '' ? Number(minScoreStr) : null;
 
     return rawTabList.filter((s) => {
+      if (instrumentFilter === 'SPOT_INDEX' && !s.isSpotIndex) return false;
+      if (instrumentFilter === 'STOCK' && s.isSpotIndex) return false;
       if (strategyFilter !== 'ALL' && s.strategyId !== strategyFilter) return false;
       if (directionFilter !== 'ALL' && s.direction !== directionFilter) return false;
       if (minScore !== null && Number.isFinite(minScore) && s.qualityScore < minScore) return false;
@@ -123,7 +126,13 @@ export const SignalsPage: React.FC<SignalsPageProps> = ({
       }
       return true;
     });
-  }, [rawTabList, strategyFilter, directionFilter, minScoreStr, searchQuery]);
+  }, [rawTabList, instrumentFilter, strategyFilter, directionFilter, minScoreStr, searchQuery]);
+
+  const spotIndexCount = useMemo(
+    () => rawTabList.filter((s) => s.isSpotIndex).length,
+    [rawTabList]
+  );
+  const stockSignalCount = rawTabList.length - spotIndexCount;
 
   const tabMeta: Array<{ id: SignalsFeedTab; label: string; count?: number }> = [
     { id: 'latest', label: 'Latest Confirmed', count: buckets.confirmedFresh.length },
@@ -155,7 +164,7 @@ export const SignalsPage: React.FC<SignalsPageProps> = ({
           <StatusBadge label={freshness} tone={freshnessToTone(freshness)} />
           {dataset && dataset.available ? (
             <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              Evaluated {dataset.scannedCount} stocks · {formatIstTimestamp(dataset.lastUpdated)}
+              Evaluated {dataset.scannedCount} instruments (Spot Indices + Stocks) · {formatIstTimestamp(dataset.lastUpdated)}
             </span>
           ) : error ? (
             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{error}</span>
@@ -188,7 +197,7 @@ export const SignalsPage: React.FC<SignalsPageProps> = ({
         <div className="demo-callout" role="status">
           <AlertTriangle size={15} style={{ flexShrink: 0 }} />
           <span>
-            <strong>DEMO SIGNAL ENGINE ACTIVE:</strong> Signals, quality scores, ATR stops, targets, and rejection logs are computed deterministically on synthetic DEMO histories across 64 NSE stocks. Switch off DEMO Mode with a live Upstox/Yahoo backend for real market signals.
+            <strong>DEMO SIGNAL ENGINE ACTIVE:</strong> Signals, quality scores, ATR stops, targets, and rejection logs are computed deterministically on synthetic DEMO histories across 5 Spot Indices (NIFTY 50, BANK NIFTY, SENSEX, FINNIFTY, MIDCAP NIFTY) + 64 NSE stocks. Switch off DEMO Mode with a live Upstox/Yahoo backend for real market signals.
           </span>
         </div>
       ) : null}
@@ -219,6 +228,31 @@ export const SignalsPage: React.FC<SignalsPageProps> = ({
           <strong className="metric-value mono text-down">{buckets.rejected.length}</strong>
           <span className="metric-sub">Filtered for SL, R:R, extension or S/R</span>
         </div>
+      </div>
+
+      {/* Spot Index vs Stock Quick Filter Strip */}
+      <div className="filter-pill-row" role="group" aria-label="Instrument Type Filter">
+        <button
+          type="button"
+          className={`filter-pill ${instrumentFilter === 'ALL' ? 'active' : ''}`}
+          onClick={() => setInstrumentFilter('ALL')}
+        >
+          All Signals ({rawTabList.length})
+        </button>
+        <button
+          type="button"
+          className={`filter-pill ${instrumentFilter === 'SPOT_INDEX' ? 'active' : ''}`}
+          onClick={() => setInstrumentFilter('SPOT_INDEX')}
+        >
+          Spot Indices Only ({spotIndexCount})
+        </button>
+        <button
+          type="button"
+          className={`filter-pill ${instrumentFilter === 'STOCK' ? 'active' : ''}`}
+          onClick={() => setInstrumentFilter('STOCK')}
+        >
+          Stocks Only ({stockSignalCount})
+        </button>
       </div>
 
       {/* Main Feed Navigation Tabs */}

@@ -204,7 +204,7 @@ export interface ApiHealthSnapshot {
 // =========================================================
 // PHASE 2 — HEATMAP, TOP MOVERS & STOCK ANALYSIS TYPES
 // =========================================================
-export type StockUniverseTier = 'NIFTY_50' | 'NIFTY_100' | 'NIFTY_200' | 'NIFTY_500';
+export type StockUniverseTier = 'SPOT_INDICES' | 'NIFTY_50' | 'NIFTY_100' | 'NIFTY_200' | 'NIFTY_500';
 
 export type HeatmapFilterMode =
   | 'NIFTY_50'
@@ -256,6 +256,7 @@ export interface StockHeatmapItem {
   sectorId: string;
   sectorName: string;
   isFno: boolean;
+  isSpotIndex?: boolean;
   universes: StockUniverseTier[];
   weight: number;
   lastPrice: number;
@@ -386,8 +387,10 @@ export interface ScannerRawItem {
   sectorId: string;
   sectorName: string;
   isFno: boolean;
+  isSpotIndex?: boolean;
   universes: StockUniverseTier[];
   avgVolume: number;
+  isSpotIndex?: boolean;
   quote: NormalizedQuote;
   candles: NormalizedCandle[];
 }
@@ -409,6 +412,7 @@ export interface ScannerEvaluatedRow {
   sectorId: string;
   sectorName: string;
   isFno: boolean;
+  isSpotIndex?: boolean;
   universes: StockUniverseTier[];
   lastPrice: number;
   change: number;

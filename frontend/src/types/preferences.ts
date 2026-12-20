@@ -60,6 +60,8 @@ export interface UserPreferences {
   paperSimConfig: PaperSimulationConfig;
   liveModeConfig: LiveModeConfig;
   notificationPrefs: NotificationPreferences;
+  liveTickerEnabled: boolean;
+  liveTickIntervalSec: 2 | 5 | 10;
   demoModeEnabled: boolean;
   tradingMode: TradingMode;
   liveBrokerAuthorized: boolean;

@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { NAVIGATION_ITEMS } from './config/appConfig';
 import { useApiHealth } from './hooks/useApiHealth';
+import { useLiveMarketTicker } from './hooks/useLiveMarketTicker';
 import { useMarketSession } from './hooks/useMarketSession';
 import { useNetworkStatus } from './hooks/useNetworkStatus';
 import { usePreferences } from './hooks/usePreferences';
 import { usePwaLifecycle } from './hooks/usePwaLifecycle';
 import { indexedDbService } from './services/storage';
 import { AppShell } from './components/layout/AppShell';
+import { LiveTickerBar } from './components/layout/LiveTickerBar';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { AutoTradingPage } from './pages/AutoTradingPage';
 import { BacktestingPage } from './pages/BacktestingPage';
@@ -41,6 +43,26 @@ export const App: React.FC = () => {
   const isOnline = useNetworkStatus();
   const pwa = usePwaLifecycle();
   const { health, checking, refresh } = useApiHealth();
+  const extraLiveSymbols = React.useMemo(
+    () => [preferences.activeChartSymbol, preferences.selectedAnalysisSymbol].filter(Boolean),
+    [preferences.activeChartSymbol, preferences.selectedAnalysisSymbol]
+  );
+  const liveTicker = useLiveMarketTicker({
+    enabled: preferences.liveTickerEnabled,
+    intervalSec: preferences.liveTickIntervalSec,
+    demoMode: preferences.demoModeEnabled,
+    isOnline,
+    activeProvider: preferences.activeProvider,
+    apiBaseUrlOverride: preferences.apiBaseUrlOverride,
+    workerBaseUrl: preferences.workerBaseUrl,
+    extraSymbols: extraLiveSymbols,
+  });
+
+  const handleCycleTickInterval = useCallback(() => {
+    const next: 2 | 5 | 10 =
+      preferences.liveTickIntervalSec === 2 ? 5 : preferences.liveTickIntervalSec === 5 ? 10 : 2;
+    updatePreferences({ liveTickIntervalSec: next });
+  }, [preferences.liveTickIntervalSec, updatePreferences]);
 
   useEffect(() => {
     void indexedDbService
@@ -326,6 +348,25 @@ export const App: React.FC = () => {
         setNewsInitialTab('alerts');
         setActiveRoute('news');
       }}
+      tickerSlot={
+        <LiveTickerBar
+          symbols={liveTicker.tickerSymbols}
+          ticksBySymbol={liveTicker.ticksBySymbol}
+          enabled={preferences.liveTickerEnabled}
+          intervalSec={preferences.liveTickIntervalSec}
+          demoMode={preferences.demoModeEnabled}
+          isOnline={isOnline}
+          onToggleEnabled={() => updatePreferences({ liveTickerEnabled: !preferences.liveTickerEnabled })}
+          onCycleInterval={handleCycleTickInterval}
+          onSelectSymbol={(sym) => {
+            if (activeRoute === 'dashboard') {
+              updatePreferences({ activeChartSymbol: sym });
+            } else {
+              handleOpenStockAnalysis(sym, 'dashboard');
+            }
+          }}
+        />
+      }
     >
       {renderPage()}
     </AppShell>

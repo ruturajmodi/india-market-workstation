@@ -76,6 +76,7 @@ export const SignalCard: React.FC<SignalCardProps> = ({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <strong style={{ fontSize: 15 }}>{signal.symbol}</strong>
+            {signal.isSpotIndex ? <StatusBadge label="SPOT INDEX" tone="info" /> : null}
             <StatusBadge
               label={signal.direction}
               tone={isBull ? 'positive' : 'negative'}

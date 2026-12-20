@@ -12,7 +12,8 @@ export interface BackendScannerItem {
   sectorId: string;
   sectorName: string;
   isFno: boolean;
-  universes: Array<'NIFTY_50' | 'NIFTY_100' | 'NIFTY_200' | 'NIFTY_500'>;
+  isSpotIndex?: boolean;
+  universes: Array<'SPOT_INDICES' | 'NIFTY_50' | 'NIFTY_100' | 'NIFTY_200' | 'NIFTY_500'>;
   avgVolume: number;
   quote: NormalizedQuote;
   candles: NormalizedCandle[];
@@ -47,11 +48,20 @@ export async function buildScannerDataset(
       ? new Set(requestedSymbols.map((s) => s.toUpperCase().trim()))
       : null;
 
-  const targetDefs = NSE_EQUITY_UNIVERSE.filter((eq) =>
-    requestedSet ? requestedSet.has(eq.symbol) : true
-  ).slice(0, 35); // Cap per live scan request for speed & API rate-limit safety
+  const spotIndexSpecs = [
+    { symbol: 'NIFTY 50', displayName: 'NIFTY 50 Spot Index', sector: 'INDEX', isFno: true, isSpotIndex: true, universes: ['SPOT_INDICES', 'NIFTY_50'] as Array<'SPOT_INDICES' | 'NIFTY_50' | 'NIFTY_100' | 'NIFTY_200' | 'NIFTY_500'>, avgVolume: 0 },
+    { symbol: 'BANK NIFTY', displayName: 'BANK NIFTY Spot Index', sector: 'INDEX', isFno: true, isSpotIndex: true, universes: ['SPOT_INDICES', 'NIFTY_50'] as Array<'SPOT_INDICES' | 'NIFTY_50' | 'NIFTY_100' | 'NIFTY_200' | 'NIFTY_500'>, avgVolume: 0 },
+    { symbol: 'SENSEX', displayName: 'BSE SENSEX Spot Index', sector: 'INDEX', isFno: true, isSpotIndex: true, universes: ['SPOT_INDICES', 'NIFTY_50'] as Array<'SPOT_INDICES' | 'NIFTY_50' | 'NIFTY_100' | 'NIFTY_200' | 'NIFTY_500'>, avgVolume: 0 },
+    { symbol: 'FINNIFTY', displayName: 'NIFTY FIN SERVICE Spot Index', sector: 'INDEX', isFno: true, isSpotIndex: true, universes: ['SPOT_INDICES'] as Array<'SPOT_INDICES' | 'NIFTY_50' | 'NIFTY_100' | 'NIFTY_200' | 'NIFTY_500'>, avgVolume: 0 },
+    { symbol: 'MIDCAP NIFTY', displayName: 'NIFTY MIDCAP SELECT Spot Index', sector: 'INDEX', isFno: true, isSpotIndex: true, universes: ['SPOT_INDICES'] as Array<'SPOT_INDICES' | 'NIFTY_50' | 'NIFTY_100' | 'NIFTY_200' | 'NIFTY_500'>, avgVolume: 0 },
+  ].filter((idx) => (requestedSet ? requestedSet.has(idx.symbol) : true));
 
-  const symbolsToQuote = ['NIFTY 50', ...targetDefs.map((d) => d.symbol)];
+  const equityDefs = NSE_EQUITY_UNIVERSE.filter((eq) =>
+    requestedSet ? requestedSet.has(eq.symbol) : true
+  ).slice(0, 30);
+
+  const targetDefs = [...spotIndexSpecs, ...equityDefs];
+  const symbolsToQuote = Array.from(new Set(['NIFTY 50', ...targetDefs.map((d) => d.symbol)]));
   const quotes: Record<string, NormalizedQuote | null> = {};
   for (let i = 0; i < symbolsToQuote.length; i += 20) {
     const chunk = symbolsToQuote.slice(i, i + 20);
@@ -74,8 +84,9 @@ export async function buildScannerDataset(
           symbol: def.symbol,
           name: def.displayName,
           sectorId: def.sector,
-          sectorName: sectorNameById.get(def.sector) || def.sector,
+          sectorName: def.sector === 'INDEX' ? 'SPOT INDEX' : sectorNameById.get(def.sector) || def.sector,
           isFno: Boolean(def.isFno),
+          isSpotIndex: def.sector === 'INDEX',
           universes: def.universes || ['NIFTY_500'],
           avgVolume: def.avgVolume || 1000000,
           quote,

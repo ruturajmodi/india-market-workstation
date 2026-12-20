@@ -68,6 +68,8 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
     webhookEnabled: false,
     muteOutsideMarketHours: false,
   },
+  liveTickerEnabled: true,
+  liveTickIntervalSec: 5,
   demoModeEnabled: false,
   tradingMode: APP_CONFIG.safety.defaultTradingMode,
   liveBrokerAuthorized: false,

@@ -83,6 +83,7 @@ export interface TradingSignal {
   stockName: string;
   sectorName: string;
   isFno: boolean;
+  isSpotIndex?: boolean;
   strategyId: StrategyId;
   strategyName: string;
   direction: SignalDirection;

@@ -1,3 +1,4 @@
+import { isSpotIndexSymbol } from '../config/nseUniverse';
 import { STRATEGY_LIBRARY, STRATEGY_MAP } from '../config/strategyLibrary';
 import {
   MarketSessionInfo,
@@ -182,6 +183,8 @@ interface ComputedMetrics {
   dailyVolRatio: number;
   relativeStrength: number;
   tradedValueCr: number;
+  isSpotIndex: boolean;
+  hasReportedVolume: boolean;
   bullishPattern: string | null;
   bearishPattern: string | null;
   srLevels: SupportResistanceLevel[];
@@ -379,9 +382,13 @@ function detectStrategyTriggers(m: ComputedMetrics, enabledSet: Set<StrategyId>)
     }
   }
 
-  // 9. Volume Expansion Breakout
+  // 9. Volume / Range Expansion Breakout (uses Range-Momentum Expansion proxy for zero-volume Spot Indices)
   if (enabledSet.has('VOLUME_EXPANSION_BREAKOUT')) {
-    const volSurge = m.barVolRatio >= 1.4 || m.dailyVolRatio >= 1.45;
+    const rangeExpansion = m.atr14 > 0 && barRange >= m.atr14 * 1.15 && body >= barRange * 0.52;
+    const volSurge =
+      m.isSpotIndex && !m.hasReportedVolume
+        ? rangeExpansion
+        : m.barVolRatio >= 1.4 || m.dailyVolRatio >= 1.45;
     if (volSurge && close > m.prior20High) {
       triggers.push({
         strategyId: 'VOLUME_EXPANSION_BREAKOUT',
@@ -658,6 +665,8 @@ export function evaluateSignalEngine(options: EvaluateEngineOptions): TradingSig
     const { bullishPattern, bearishPattern } = detectCandlestickPatterns(candles);
     const srLevels = computeSupportResistanceLevels(candles);
     const structure = evaluateMarketStructure(candles);
+    const isSpotIndex = Boolean(item.isSpotIndex || isSpotIndexSymbol(item.symbol) || item.sectorId === 'INDEX');
+    const hasReportedVolume = quote.volume > 0 || last.volume > 0;
 
     const metrics: ComputedMetrics = {
       candles,
@@ -683,6 +692,8 @@ export function evaluateSignalEngine(options: EvaluateEngineOptions): TradingSig
       dailyVolRatio,
       relativeStrength,
       tradedValueCr,
+      isSpotIndex,
+      hasReportedVolume,
       bullishPattern,
       bearishPattern,
       srLevels,
@@ -720,10 +731,22 @@ export function evaluateSignalEngine(options: EvaluateEngineOptions): TradingSig
         ? closePos >= 0.62 || Boolean(bullishPattern)
         : closePos <= 0.38 || Boolean(bearishPattern);
 
-      const volumeConfirmed = barVolRatio >= 1.2 || dailyVolRatio >= 1.25;
+      const bodySize = Math.abs(last.close - last.open);
+      const spotRangeExpansion = atr14 > 0 && barRange >= atr14 * 0.95 && bodySize >= barRange * 0.45;
+      const volumeConfirmed =
+        isSpotIndex && !hasReportedVolume
+          ? spotRangeExpansion
+          : barVolRatio >= 1.2 || dailyVolRatio >= 1.25;
       const vwapAligned = isBull ? entryRef > vwap : entryRef < vwap;
       const emaAligned = isBull ? ema8 > ema13 && ema13 >= ema20 * 0.999 : ema8 < ema13 && ema13 <= ema20 * 1.001;
-      const rsAligned = isBull ? relativeStrength >= 0.25 : relativeStrength <= -0.25;
+      const isNiftyBenchmark = item.symbol.toUpperCase() === 'NIFTY 50';
+      const rsAligned = isNiftyBenchmark
+        ? isBull
+          ? quote.changePercent >= 0.2
+          : quote.changePercent <= -0.2
+        : isBull
+        ? relativeStrength >= 0.25
+        : relativeStrength <= -0.25;
       const structureAligned = isBull ? structure.trend !== 'BEARISH' : structure.trend !== 'BULLISH';
       const htfAligned = isBull ? htfTrend === 'BULLISH' : htfTrend === 'BEARISH';
       const atrHealthy = atrPct >= 0.15 && atrPct <= 3.8;
@@ -752,7 +775,7 @@ export function evaluateSignalEngine(options: EvaluateEngineOptions): TradingSig
           passed: vwapAligned,
           points: vwapAligned ? 10 : 0,
           maxPoints: 10,
-          detail: `Close ₹${entryRef.toFixed(2)} is ${entryRef >= vwap ? 'above' : 'below'} IST VWAP ₹${vwap.toFixed(2)}.`,
+          detail: `Close ₹${entryRef.toFixed(2)} is ${entryRef >= vwap ? 'above' : 'below'} IST ${isSpotIndex && !hasReportedVolume ? 'VWAP Proxy' : 'VWAP'} ₹${vwap.toFixed(2)}.`,
         },
         {
           key: 'EMA_ALIGNMENT',
@@ -764,19 +787,24 @@ export function evaluateSignalEngine(options: EvaluateEngineOptions): TradingSig
         },
         {
           key: 'VOLUME_CONFIRMATION',
-          label: 'Volume Participation',
+          label: isSpotIndex && !hasReportedVolume ? 'Momentum / Range Expansion' : 'Volume Participation',
           passed: volumeConfirmed,
-          points: volumeConfirmed ? 10 : barVolRatio >= 0.95 ? 4 : 0,
+          points: volumeConfirmed ? 10 : isSpotIndex && !hasReportedVolume ? 5 : barVolRatio >= 0.95 ? 4 : 0,
           maxPoints: 10,
-          detail: `Bar volume ${barVolRatio.toFixed(2)}x trailing avg · Daily ${dailyVolRatio.toFixed(2)}x baseline.`,
+          detail:
+            isSpotIndex && !hasReportedVolume
+              ? `Spot Index range ${(barRange / Math.max(atr14, 0.01)).toFixed(2)}× ATR · Body ${((bodySize / barRange) * 100).toFixed(0)}% (zero spot cash volume).`
+              : `Bar volume ${barVolRatio.toFixed(2)}x trailing avg · Daily ${dailyVolRatio.toFixed(2)}x baseline.`,
         },
         {
           key: 'RELATIVE_STRENGTH',
-          label: 'Relative Strength vs NIFTY',
+          label: isNiftyBenchmark ? 'Benchmark Intraday Trend' : 'Relative Strength vs NIFTY',
           passed: rsAligned,
-          points: rsAligned ? 10 : Math.abs(relativeStrength) < 0.25 ? 4 : 0,
+          points: rsAligned ? 10 : isNiftyBenchmark ? 5 : Math.abs(relativeStrength) < 0.25 ? 4 : 0,
           maxPoints: 10,
-          detail: `RS spread ${relativeStrength >= 0 ? '+' : ''}${relativeStrength.toFixed(2)}% vs NIFTY 50.`,
+          detail: isNiftyBenchmark
+            ? `NIFTY 50 intraday move ${quote.changePercent >= 0 ? '+' : ''}${quote.changePercent.toFixed(2)}%.`
+            : `RS spread ${relativeStrength >= 0 ? '+' : ''}${relativeStrength.toFixed(2)}% vs NIFTY 50.`,
         },
         {
           key: 'KEY_SR_HEADROOM',
@@ -823,7 +851,7 @@ export function evaluateSignalEngine(options: EvaluateEngineOptions): TradingSig
       // Evaluate all 10 Mandatory Rejection Checklist Gates
       const extensionAtr = Math.abs(entryRef - trig.triggerPrice) / Math.max(atr14, 0.01);
       const entryExtended = extensionAtr > config.maxEntryExtensionAtr;
-      const unsuitableLiquidity = tradedValueCr < config.minTradedValueCr || quote.volume < 50000;
+      const unsuitableLiquidity = isSpotIndex ? false : tradedValueCr < config.minTradedValueCr || quote.volume < 50000;
       const missingRequiredVolume = strat.requiresVolumeConfirmation && !volumeConfirmed;
       const setupInvalidated = isBull ? entryRef <= plan.stopLoss : entryRef >= plan.stopLoss;
       const marketClosedRejected = !isDemoMode && config.enforceMarketHoursLive && !sessionInfo.isTradingOpen;
@@ -842,7 +870,9 @@ export function evaluateSignalEngine(options: EvaluateEngineOptions): TradingSig
           code: 'UNSUITABLE_LIQUIDITY',
           label: 'Liquidity & Turnover',
           failed: unsuitableLiquidity,
-          detail: unsuitableLiquidity
+          detail: isSpotIndex
+            ? 'Spot Index — benchmark derivatives liquidity exempt from equity cash-volume threshold.'
+            : unsuitableLiquidity
             ? `Traded value ₹${tradedValueCr} Cr below minimum ₹${config.minTradedValueCr} Cr.`
             : `Liquid turnover ₹${tradedValueCr.toLocaleString('en-IN')} Cr.`,
         },
@@ -968,7 +998,8 @@ export function evaluateSignalEngine(options: EvaluateEngineOptions): TradingSig
         symbol: item.symbol,
         stockName: item.name,
         sectorName: item.sectorName,
-        isFno: item.isFno,
+        isFno: item.isFno || isSpotIndex,
+        isSpotIndex,
         strategyId: trig.strategyId,
         strategyName: strat.name,
         direction: trig.direction,

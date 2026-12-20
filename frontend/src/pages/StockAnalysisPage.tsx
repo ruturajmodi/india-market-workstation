@@ -185,6 +185,19 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
     };
   }, [symbol, stockMeta, preferences.apiBaseUrlOverride, preferences.workerBaseUrl]);
 
+  const activeLiveTick = liveTicks[symbol.toUpperCase()] || liveTicks[symbol] || null;
+  const displayQuote = useMemo(() => {
+    if (!quote) return null;
+    if (!activeLiveTick || !preferences.liveTickerEnabled) return quote;
+    return {
+      ...quote,
+      lastPrice: activeLiveTick.price,
+      change: activeLiveTick.change,
+      changePercent: activeLiveTick.changePercent,
+      freshness: activeLiveTick.freshness,
+    };
+  }, [quote, activeLiveTick, preferences.liveTickerEnabled]);
+
   const candles = candlesData?.candles || [];
   const techSnapshot = useMemo(() => computeTechnicalSnapshot(candles), [candles]);
   const srLevels = useMemo(() => computeSupportResistanceLevels(candles), [candles]);
@@ -242,7 +255,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
     const maxRiskRs = (capital * riskPct) / 100;
 
     // Prefer focused Phase 4 signal if opened from Signals page; otherwise use active Playbook
-    const entry = activeFocusedSignal?.entryPrice ?? techSnapshot.lastClose ?? quote?.lastPrice ?? null;
+    const entry = activeFocusedSignal?.entryPrice ?? techSnapshot.lastClose ?? displayQuote?.lastPrice ?? null;
     const sl = activeFocusedSignal?.stopLoss ?? (activePlaybook.status === 'READY' ? activePlaybook.stopLoss : null);
     const t1 = activeFocusedSignal?.target1 ?? activePlaybook.target1;
     const t2 = activeFocusedSignal?.target2 ?? activePlaybook.target2;
@@ -299,7 +312,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
       t2Profit,
       t3Profit,
     };
-  }, [capitalStr, riskPctStr, activeFocusedSignal, techSnapshot.lastClose, quote?.lastPrice, activePlaybook]);
+  }, [capitalStr, riskPctStr, activeFocusedSignal, techSnapshot.lastClose, displayQuote?.lastPrice, activePlaybook]);
 
   const isInAnyWatchlist = useMemo(
     () => watchlists.some((w) => w.symbols.includes(symbol)),
@@ -352,7 +365,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
   };
 
   const freshness = quote?.freshness || candlesData?.freshness || 'UNAVAILABLE';
-  const tradedValueCr = quote ? Number(((quote.lastPrice * quote.volume) / 1e7).toFixed(2)) : null;
+  const tradedValueCr = quote ? Number(((displayQuote ? displayQuote.lastPrice : quote.lastPrice * quote.volume) / 1e7).toFixed(2)) : null;
   const backLabel =
     returnRoute === 'signals'
       ? 'Back to Signals'
@@ -409,7 +422,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
               onPaperTrade({
                 symbol,
                 side: activeFocusedSignal?.direction === 'BEARISH' || activePlaybook.direction === 'BEARISH' ? 'SELL' : 'BUY',
-                marketPrice: quote?.lastPrice,
+                marketPrice: displayQuote?.lastPrice,
                 stopLoss: activeFocusedSignal?.stopLoss ?? activePlaybook.stopLoss ?? undefined,
                 target1: activeFocusedSignal?.target1 ?? activePlaybook.target1 ?? undefined,
                 target2: activeFocusedSignal?.target2 ?? activePlaybook.target2 ?? undefined,
@@ -550,7 +563,7 @@ export const StockAnalysisPage: React.FC<StockAnalysisPageProps> = ({
 
           <div style={{ textAlign: 'right' }}>
             <div className="mono" style={{ fontSize: 22, fontWeight: 700 }}>
-              {quote ? `₹${quote.lastPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}
+              {quote ? `₹${displayQuote ? displayQuote.lastPrice : quote.lastPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}
             </div>
             <div
               className={`mono ${quote ? (quote.change >= 0 ? 'text-up' : 'text-down') : ''}`}

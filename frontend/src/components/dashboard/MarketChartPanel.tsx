@@ -15,15 +15,22 @@ import {
   createChart,
 } from 'lightweight-charts';
 import {
+  FastForward,
   GitCommitHorizontal,
   Maximize2,
   PencilLine,
+  Radio,
   Settings2,
   Sliders,
   Trash2,
 } from 'lucide-react';
 import { APP_CONFIG, DEFAULT_INDICATOR_SETTINGS, INDICATOR_CATALOG } from '../../config/appConfig';
 import { formatIstTimestamp } from '../../config/marketHours';
+import {
+  LivePriceTick,
+  applyLiveTickToCandles,
+  getCandleCountdownText,
+} from '../../utils/liveCandleEngine';
 import {
   CandlesResponse,
   ChartDrawingLine,
@@ -76,11 +83,20 @@ interface MarketChartPanelProps {
   onDeleteDrawing?: (id: string) => Promise<void> | void;
   showAnalysisTools?: boolean;
   activeSignal?: TradingSignal | null;
+  liveTick?: LivePriceTick | null;
+  liveFormingEnabled?: boolean;
+  onToggleLiveForming?: () => void;
+  liveTickIntervalSec?: 2 | 5 | 10;
+  onCycleLiveTickInterval?: () => void;
 }
 
 interface InteractiveChartCanvasProps {
+  symbol: string;
+  timeframe: Timeframe;
   candles: NormalizedCandle[];
   seriesKind: MainSeriesKind;
+  liveFormingActive: boolean;
+  countdownText: string;
   enabledIndicators: IndicatorId[];
   indicatorSettings: IndicatorSettings;
   theme: ThemeMode;
@@ -94,8 +110,12 @@ interface InteractiveChartCanvasProps {
 }
 
 const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
+  symbol,
+  timeframe,
   candles,
   seriesKind,
+  liveFormingActive,
+  countdownText,
   enabledIndicators,
   indicatorSettings,
   theme,
@@ -113,6 +133,9 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
   const oscChartRef = useRef<IChartApi | null>(null);
 
   const baseSeriesRef = useRef<BasePriceSeriesApi | null>(null);
+  const loadedSeriesKeyRef = useRef<string>('');
+  const lastBarTimeRef = useRef<number>(0);
+  const candleByTimeRef = useRef<Map<number, NormalizedCandle>>(new Map());
   const priceLinesRef = useRef<IPriceLine[]>([]);
   const lineOverlayMapRef = useRef<Map<string, ISeriesApi<'Line'>>>(new Map());
   const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
@@ -201,30 +224,73 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
       lineOverlayMapRef.current.clear();
       volumeSeriesRef.current = null;
       baseSeriesRef.current = null;
+      loadedSeriesKeyRef.current = '';
+      lastBarTimeRef.current = 0;
       priceLinesRef.current = [];
       chart.remove();
       mainChartRef.current = null;
     };
   }, [theme, height]);
 
-  // 2. Update base price series (Candlestick / Line / Area) & crosshair hover readout
+  // 2. Update base price series (Candlestick / Line / Area) with zero-reload live .update() forming candles!
   useEffect(() => {
     const chart = mainChartRef.current;
     if (!chart) return;
 
-    if (baseSeriesRef.current) {
-      chart.removeSeries(baseSeriesRef.current);
-      baseSeriesRef.current = null;
-      priceLinesRef.current = [];
+    if (candles.length === 0) {
+      if (baseSeriesRef.current) {
+        chart.removeSeries(baseSeriesRef.current);
+        baseSeriesRef.current = null;
+        loadedSeriesKeyRef.current = '';
+        lastBarTimeRef.current = 0;
+        priceLinesRef.current = [];
+      }
+      candleByTimeRef.current = new Map();
+      return;
     }
 
-    if (candles.length === 0) return;
     const dedupMap = new Map<number, NormalizedCandle>();
     for (const c of candles) {
       if (Number.isFinite(c.time) && Number.isFinite(c.close)) dedupMap.set(c.time, c);
     }
     const safeCandles = Array.from(dedupMap.values()).sort((a, b) => a.time - b.time);
     if (safeCandles.length === 0) return;
+
+    candleByTimeRef.current = new Map(safeCandles.map((c) => [c.time, c]));
+    const firstBar = safeCandles[0];
+    const lastBar = safeCandles[safeCandles.length - 1];
+    const nextSeriesKey = `${symbol}|${timeframe}|${seriesKind}|${firstBar.time}`;
+
+    // Fast path: Live forming candle update in place via series.update() — preserves user zoom & scroll!
+    if (
+      baseSeriesRef.current &&
+      loadedSeriesKeyRef.current === nextSeriesKey &&
+      lastBar.time >= lastBarTimeRef.current
+    ) {
+      if (seriesKind === 'candlestick') {
+        (baseSeriesRef.current as ISeriesApi<'Candlestick'>).update({
+          time: lastBar.time as UTCTimestamp,
+          open: lastBar.open,
+          high: lastBar.high,
+          low: lastBar.low,
+          close: lastBar.close,
+        });
+      } else {
+        (baseSeriesRef.current as ISeriesApi<'Line'> | ISeriesApi<'Area'>).update({
+          time: lastBar.time as UTCTimestamp,
+          value: lastBar.close,
+        });
+      }
+      lastBarTimeRef.current = lastBar.time;
+      return;
+    }
+
+    // Full reload path: symbol, timeframe, seriesKind, or dataset start changed
+    if (baseSeriesRef.current) {
+      chart.removeSeries(baseSeriesRef.current);
+      baseSeriesRef.current = null;
+      priceLinesRef.current = [];
+    }
 
     if (seriesKind === 'candlestick') {
       const s = chart.addCandlestickSeries({
@@ -259,12 +325,19 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
       baseSeriesRef.current = s;
     }
 
+    loadedSeriesKeyRef.current = nextSeriesKey;
+    lastBarTimeRef.current = lastBar.time;
     chart.timeScale().fitContent();
+  }, [candles, seriesKind, symbol, timeframe]);
 
-    const candleByTime = new Map(candles.map((c) => [c.time, c]));
+  // 2a. Stable crosshair subscription reading live candleByTimeRef
+  useEffect(() => {
+    const chart = mainChartRef.current;
+    if (!chart) return;
+
     const handleCrosshair = (param: MouseEventParams<Time>) => {
       if (typeof param.time === 'number') {
-        const hit = candleByTime.get(param.time);
+        const hit = candleByTimeRef.current.get(param.time);
         if (hit) {
           setHoveredCandle(hit);
           return;
@@ -277,7 +350,7 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
     return () => {
       chart.unsubscribeCrosshairMove(handleCrosshair);
     };
-  }, [candles, seriesKind]);
+  }, [theme, height]);
 
   // 2b. Sync Horizontal Support/Resistance Lines, User Drawing Lines & Signal Markers without reloading chart
   useEffect(() => {
@@ -643,6 +716,12 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
     <div>
       {activeBar ? (
         <div className="chart-ohlc-strip mono">
+          {liveFormingActive ? (
+            <span className="forming-pill" title="Live forming candle updating in place">
+              <span className="forming-dot" />
+              FORMING · {countdownText}
+            </span>
+          ) : null}
           <span>O <strong>{activeBar.open.toFixed(2)}</strong></span>
           <span>H <strong>{activeBar.high.toFixed(2)}</strong></span>
           <span>L <strong>{activeBar.low.toFixed(2)}</strong></span>
@@ -662,6 +741,14 @@ const InteractiveChartCanvas: React.FC<InteractiveChartCanvasProps> = ({
           {lastAtr !== undefined ? (
             <span style={{ color: '#b45309' }}>ATR({indicatorSettings.atrPeriod}) {lastAtr.toFixed(2)}</span>
           ) : null}
+          <button
+            type="button"
+            className="btn-inline-rt"
+            onClick={() => mainChartRef.current?.timeScale().scrollToRealTime()}
+            title="Scroll back to latest live forming candle"
+          >
+            <FastForward size={11} /> Live Bar
+          </button>
         </div>
       ) : null}
 
@@ -706,6 +793,11 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
   onDeleteDrawing,
   showAnalysisTools = false,
   activeSignal = null,
+  liveTick = null,
+  liveFormingEnabled = true,
+  onToggleLiveForming,
+  liveTickIntervalSec = 5,
+  onCycleLiveTickInterval,
 }) => {
   const [seriesKind, setSeriesKind] = useState<MainSeriesKind>('candlestick');
   const [fullscreen, setFullscreen] = useState(false);
@@ -723,9 +815,46 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
   // Indicator settings modal draft
   const [draftSettings, setDraftSettings] = useState<IndicatorSettings>(indicatorSettings);
 
-  const candles = candlesData?.candles || [];
+  const [liveCandles, setLiveCandles] = useState<NormalizedCandle[]>(() => candlesData?.candles || []);
+  const [countdownText, setCountdownText] = useState<string>(() => getCandleCountdownText(timeframe));
+
+  useEffect(() => {
+    setLiveCandles(candlesData?.candles || []);
+  }, [candlesData]);
+
+  useEffect(() => {
+    if (!liveFormingEnabled || !liveTick) return;
+    if (liveTick.symbol.toUpperCase() !== symbol.toUpperCase()) return;
+    if (!Number.isFinite(liveTick.price) || liveTick.price <= 0) return;
+
+    setLiveCandles((prev) => {
+      if (prev.length === 0) return prev;
+      const res = applyLiveTickToCandles(
+        prev,
+        {
+          price: liveTick.price,
+          timestampSec: liveTick.timestampSec,
+          volumeDelta: liveTick.volumeDelta,
+        },
+        timeframe
+      );
+      return res.candles;
+    });
+  }, [liveTick, liveFormingEnabled, symbol, timeframe]);
+
+  useEffect(() => {
+    setCountdownText(getCandleCountdownText(timeframe));
+    if (!liveFormingEnabled) return;
+    const timer = window.setInterval(() => {
+      setCountdownText(getCandleCountdownText(timeframe));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [timeframe, liveFormingEnabled]);
+
+  const candles = liveCandles;
   const freshness = candlesData?.freshness || 'UNAVAILABLE';
   const latestClose = candles[candles.length - 1]?.close;
+  const liveFormingActive = Boolean(liveFormingEnabled && candles.length > 0 && liveTick);
 
   const openSettingsModal = () => {
     setDraftSettings({ ...indicatorSettings });
@@ -804,6 +933,27 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          {onToggleLiveForming ? (
+            <button
+              type="button"
+              className={`btn btn-sm ${liveFormingEnabled ? 'btn-live-on' : ''}`}
+              onClick={onToggleLiveForming}
+              title="Toggle live forming candle updates without reloading chart"
+            >
+              <Radio size={12} className={liveFormingEnabled ? 'pulse-dot-icon' : undefined} />
+              {liveFormingEnabled ? `Live ${liveTickIntervalSec}s` : 'Live OFF'}
+            </button>
+          ) : null}
+          {onCycleLiveTickInterval && liveFormingEnabled ? (
+            <button
+              type="button"
+              className="btn btn-sm mono"
+              onClick={onCycleLiveTickInterval}
+              title="Cycle live candle tick interval (2s / 5s / 10s)"
+            >
+              {liveTickIntervalSec}s
+            </button>
+          ) : null}
           {(['candlestick', 'line', 'area'] as MainSeriesKind[]).map((kind) => (
             <button
               key={kind}
@@ -998,7 +1148,11 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
           />
         ) : (
           <InteractiveChartCanvas
+            symbol={symbol}
+            timeframe={timeframe}
             candles={candles}
+            liveFormingActive={liveFormingActive}
+            countdownText={countdownText}
             seriesKind={seriesKind}
             enabledIndicators={enabledIndicators}
             indicatorSettings={indicatorSettings}
@@ -1025,7 +1179,11 @@ export const MarketChartPanel: React.FC<MarketChartPanelProps> = ({
           <EmptyState title="No Chart Data Available" description={error || 'No candles available.'} />
         ) : (
           <InteractiveChartCanvas
+            symbol={symbol}
+            timeframe={timeframe}
             candles={candles}
+            liveFormingActive={liveFormingActive}
+            countdownText={countdownText}
             seriesKind={seriesKind}
             enabledIndicators={enabledIndicators}
             indicatorSettings={indicatorSettings}

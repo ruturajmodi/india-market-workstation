@@ -60,6 +60,12 @@ import {
   signalValidator,
 } from '../services/autoTrading';
 import { brokerOrderManager } from '../services/broker/BrokerOrderManager';
+import {
+  alignCandleBucketTime,
+  applyLiveTickToCandles,
+  getCandleCountdownText,
+  simulateDemoLiveTick,
+} from '../utils/liveCandleEngine';
 import { evaluateSignalEngine, roundToTick } from '../utils/signalEngine';
 
 function buildSyntheticUptrendCandles(count = 220, startPrice = 1000): NormalizedCandle[] {
@@ -1843,5 +1849,70 @@ describe('Worker-Only Endpoint Resolution & URL Normalization', () => {
     expect(resolveEffectiveApiUrl('', 'imw-option-chain.test.workers.dev/')).toBe('https://imw-option-chain.test.workers.dev');
     // Backend override takes precedence when explicitly entered
     expect(resolveEffectiveApiUrl('https://api.example.com/', 'https://imw-option-chain.test.workers.dev')).toBe('https://api.example.com');
+  });
+});
+describe('v2.1.0 — Live Candle Forming, IST Bucket Alignment & Spot Index Signal Strategies', () => {
+  it('updates forming candle OHLCV in-place within same 5m bucket and spawns new bar on bucket rollover', () => {
+    const t0920Utc = Math.floor(Date.parse('2026-12-18T03:50:00Z') / 1000);
+    expect(alignCandleBucketTime(t0920Utc + 120, '5m')).toBe(t0920Utc);
+
+    const baseBars = [
+      { time: t0920Utc, open: 24800, high: 24810, low: 24795, close: 24805, volume: 0 },
+    ];
+
+    const r1 = applyLiveTickToCandles(
+      baseBars,
+      { price: 24822.4, timestampSec: t0920Utc + 120, volumeDelta: 0 },
+      '5m'
+    );
+    expect(r1.isNewBar).toBe(false);
+    expect(r1.candles.length).toBe(1);
+    expect(r1.formingBar.open).toBe(24800);
+    expect(r1.formingBar.high).toBe(24822.4);
+    expect(r1.formingBar.low).toBe(24795);
+    expect(r1.formingBar.close).toBe(24822.4);
+
+    const r2 = applyLiveTickToCandles(
+      r1.candles,
+      { price: 24826.15, timestampSec: t0920Utc + 305, volumeDelta: 0 },
+      '5m'
+    );
+    expect(r2.isNewBar).toBe(true);
+    expect(r2.candles.length).toBe(2);
+    expect(r2.formingBar.time).toBe(t0920Utc + 300);
+    expect(r2.formingBar.open).toBe(24826.15);
+
+    const cd = getCandleCountdownText('5m', (t0920Utc + 120) * 1000);
+    expect(cd).toBe('03:00');
+
+    const demoTick = simulateDemoLiveTick(24800, 'NIFTY 50', 1, true);
+    expect(demoTick.price).toBeGreaterThan(24700);
+    expect(demoTick.volumeDelta).toBe(0);
+  });
+
+  it('evaluates all 11 signal strategies on zero-volume Spot Indices (NIFTY 50, BANK NIFTY, SENSEX, FINNIFTY, MIDCAP NIFTY) without liquidity rejection', () => {
+    const dataset = buildDemoScannerDataset('5m');
+    const spotItems = dataset.items.filter((i) => i.isSpotIndex);
+    expect(spotItems.length).toBe(5);
+    expect(spotItems.map((s) => s.symbol)).toEqual(
+      expect.arrayContaining(['NIFTY 50', 'BANK NIFTY', 'SENSEX', 'FINNIFTY', 'MIDCAP NIFTY'])
+    );
+
+    const openSession = getIndianMarketSession(new Date('2026-12-18T05:00:00Z'));
+    const signals = evaluateSignalEngine({
+      items: spotItems,
+      timeframe: '5m',
+      benchmarkChangePercent: dataset.benchmarkChangePercent,
+      sessionInfo: openSession,
+      config: DEFAULT_SIGNAL_ENGINE_CONFIG,
+      isDemoMode: true,
+    });
+
+    expect(signals.length).toBeGreaterThan(0);
+    expect(signals.every((s) => s.isSpotIndex === true)).toBe(true);
+    for (const sig of signals) {
+      const liqGate = sig.rejectionChecklist.find((g) => g.code === 'UNSUITABLE_LIQUIDITY');
+      expect(liqGate?.failed).toBe(false);
+    }
   });
 });

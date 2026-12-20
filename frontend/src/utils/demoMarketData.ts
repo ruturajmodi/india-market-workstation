@@ -1,4 +1,4 @@
-import { NSE_SECTORS, NSE_STOCKS } from '../config/nseUniverse';
+import { NSE_SECTORS, NSE_STOCKS, SPOT_INDEX_UNIVERSE } from '../config/nseUniverse';
 import {
   CandlesResponse,
   FiiDiiDataset,
@@ -430,7 +430,66 @@ export function buildDemoScannerDataset(timeframe: Timeframe): ScannerDatasetRes
   const quotes = buildDemoBatchQuotes(NSE_STOCKS.map((s) => s.symbol));
   const sectorNameById = new Map(NSE_SECTORS.map((s) => [s.id, s.name]));
 
-  const items: ScannerRawItem[] = NSE_STOCKS.map((meta, idx) => {
+  const spotIndexItems: ScannerRawItem[] = SPOT_INDEX_UNIVERSE.map((spec, idx) => {
+    const demoQuotes = buildDemoBatchQuotes([spec.symbol]);
+    const quote = demoQuotes[spec.symbol]!;
+    const candleRes = buildDemoCandles(spec.symbol, timeframe);
+    const candles = candleRes.candles.map((c) => ({ ...c }));
+    const n = candles.length;
+
+    if (n >= 25) {
+      const last = candles[n - 1];
+      const prev = candles[n - 2];
+      const priorHigh = Math.max(...candles.slice(n - 21, n - 1).map((c) => c.high));
+      const priorLow = Math.min(...candles.slice(n - 21, n - 1).map((c) => c.low));
+      if (idx === 0 || idx === 2) {
+        for (let k = n - 6; k < n - 1; k += 1) {
+          const pClose = candles[k - 1].close;
+          candles[k].open = pClose;
+          candles[k].close = Number((pClose * 1.0012).toFixed(2));
+          candles[k].high = Number((candles[k].close * 1.0008).toFixed(2));
+          candles[k].low = Number((pClose * 0.9994).toFixed(2));
+        }
+        last.open = Number((prev.close * 0.9996).toFixed(2));
+        last.close = Number((Math.max(priorHigh, prev.high) * 1.0022).toFixed(2));
+        last.high = Number((last.close * 1.0005).toFixed(2));
+        last.low = Number((last.open * 0.9992).toFixed(2));
+      } else if (idx === 1 || idx === 3) {
+        for (let k = n - 10; k < n - 3; k += 1) {
+          candles[k].close = Number((candles[k].close * 0.9985).toFixed(2));
+          candles[k].low = Math.min(candles[k].low, candles[k].close);
+        }
+        for (let k = n - 3; k < n; k += 1) {
+          const pClose = candles[k - 1].close;
+          candles[k].open = pClose;
+          candles[k].close = Number((pClose * 1.0024).toFixed(2));
+          candles[k].high = Number((candles[k].close * 1.0007).toFixed(2));
+          candles[k].low = Number((pClose * 0.9994).toFixed(2));
+        }
+      } else {
+        last.open = Number((prev.close * 1.0004).toFixed(2));
+        last.close = Number((Math.min(priorLow, prev.low) * 0.9978).toFixed(2));
+        last.high = Number((last.open * 1.0005).toFixed(2));
+        last.low = Number((last.close * 0.9995).toFixed(2));
+      }
+      quote.lastPrice = last.close;
+    }
+
+    return {
+      symbol: spec.symbol,
+      name: spec.name,
+      sectorId: spec.sectorId,
+      sectorName: spec.sectorName,
+      isFno: true,
+      isSpotIndex: true,
+      universes: spec.universes,
+      avgVolume: 0,
+      quote,
+      candles,
+    };
+  });
+
+  const stockItems: ScannerRawItem[] = NSE_STOCKS.map((meta, idx) => {
     const baseRes = buildDemoCandles(meta.symbol, timeframe);
     const candles = baseRes.candles.map((c) => ({ ...c }));
     const quote = quotes[meta.symbol];
@@ -530,6 +589,8 @@ export function buildDemoScannerDataset(timeframe: Timeframe): ScannerDatasetRes
       candles,
     };
   });
+
+  const items = [...spotIndexItems, ...stockItems];
 
   return {
     available: true,

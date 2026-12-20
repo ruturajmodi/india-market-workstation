@@ -60,7 +60,8 @@ export const ScannerControlsPanel: React.FC<ScannerControlsPanelProps> = ({
           value={values.universe}
           onChange={(e) => onChange({ universe: e.target.value as ScannerControlValues['universe'] })}
         >
-          <option value="ALL">All Tracked NSE</option>
+          <option value="ALL">All (Spot Indices + Stocks)</option>
+          <option value="SPOT_INDICES">Spot Indices (NIFTY, BANK NIFTY, SENSEX, FINNIFTY, MIDCAP)</option>
           <option value="NIFTY_50">NIFTY 50</option>
           <option value="NIFTY_100">NIFTY 100</option>
           <option value="NIFTY_200">NIFTY 200</option>

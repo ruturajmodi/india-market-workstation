@@ -40,7 +40,7 @@ interface ScannerPageProps {
 }
 
 const DEFAULT_CONTROLS: ScannerControlValues = {
-  universe: 'NIFTY_50',
+  universe: 'ALL',
   sectorId: 'ALL',
   watchlistId: 'ALL',
   fnoOnly: false,

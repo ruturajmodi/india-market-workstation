@@ -130,3 +130,82 @@ export const NSE_STOCK_MAP: Record<string, NseStockMeta> = Object.fromEntries(
 export const NSE_SECTOR_MAP: Record<string, NseSectorMeta> = Object.fromEntries(
   NSE_SECTORS.map((s) => [s.id, s])
 );
+
+export interface SpotIndexSpec {
+  symbol: string;
+  name: string;
+  exchange: 'NSE' | 'BSE';
+  sectorId: 'INDEX';
+  sectorName: string;
+  lotSize: number;
+  strikeStep: number;
+  isFno: true;
+  universes: StockUniverseTier[];
+}
+
+export const SPOT_INDEX_UNIVERSE: SpotIndexSpec[] = [
+  {
+    symbol: 'NIFTY 50',
+    name: 'NIFTY 50 Spot Index',
+    exchange: 'NSE',
+    sectorId: 'INDEX',
+    sectorName: 'SPOT INDEX',
+    lotSize: 75,
+    strikeStep: 50,
+    isFno: true,
+    universes: ['SPOT_INDICES', 'NIFTY_50'],
+  },
+  {
+    symbol: 'BANK NIFTY',
+    name: 'BANK NIFTY Spot Index',
+    exchange: 'NSE',
+    sectorId: 'INDEX',
+    sectorName: 'SPOT INDEX',
+    lotSize: 30,
+    strikeStep: 100,
+    isFno: true,
+    universes: ['SPOT_INDICES', 'NIFTY_50'],
+  },
+  {
+    symbol: 'SENSEX',
+    name: 'BSE SENSEX Spot Index',
+    exchange: 'BSE',
+    sectorId: 'INDEX',
+    sectorName: 'SPOT INDEX',
+    lotSize: 20,
+    strikeStep: 100,
+    isFno: true,
+    universes: ['SPOT_INDICES', 'NIFTY_50'],
+  },
+  {
+    symbol: 'FINNIFTY',
+    name: 'NIFTY FIN SERVICE Spot Index',
+    exchange: 'NSE',
+    sectorId: 'INDEX',
+    sectorName: 'SPOT INDEX',
+    lotSize: 65,
+    strikeStep: 50,
+    isFno: true,
+    universes: ['SPOT_INDICES'],
+  },
+  {
+    symbol: 'MIDCAP NIFTY',
+    name: 'NIFTY MIDCAP SELECT Spot Index',
+    exchange: 'NSE',
+    sectorId: 'INDEX',
+    sectorName: 'SPOT INDEX',
+    lotSize: 120,
+    strikeStep: 25,
+    isFno: true,
+    universes: ['SPOT_INDICES'],
+  },
+];
+
+export const SPOT_INDEX_MAP: Record<string, SpotIndexSpec> = Object.fromEntries(
+  SPOT_INDEX_UNIVERSE.map((idx) => [idx.symbol, idx])
+);
+
+export function isSpotIndexSymbol(symbol: string): boolean {
+  const s = (symbol || '').toUpperCase().trim();
+  return Boolean(SPOT_INDEX_MAP[s]) || s === 'INDIA VIX' || s === 'GIFT NIFTY';
+}

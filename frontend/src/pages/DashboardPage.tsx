@@ -72,6 +72,23 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     onUpdatePreferences({ enabledIndicators: next });
   };
 
+  const mergedQuotes = useMemo(() => {
+    const merged = { ...quotes };
+    for (const [sym, tick] of Object.entries(liveTicks)) {
+      const existing = merged[sym];
+      if (existing) {
+        merged[sym] = {
+          ...existing,
+          lastPrice: tick.price,
+          change: tick.change,
+          changePercent: tick.changePercent,
+          freshness: tick.freshness,
+        };
+      }
+    }
+    return merged;
+  }, [quotes, liveTicks]);
+
   const availableChartSymbols = useMemo(() => {
     const fromCards = indexCards.map((c) => c.symbol);
     const fromPresets = AVAILABLE_INDEX_PRESETS.map((p) => p.symbol);
@@ -152,7 +169,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       {/* A. Horizontally Scrollable Customizable Index Cards */}
       <IndexCardsStrip
         cards={indexCards}
-        quotes={quotes}
+        quotes={mergedQuotes}
         activeSymbol={preferences.activeChartSymbol}
         sessionInfo={sessionInfo}
         loading={quotesLoading}
@@ -176,6 +193,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         onChangeTimeframe={(tf: Timeframe) => onUpdatePreferences({ defaultTimeframe: tf })}
         onToggleIndicator={handleToggleIndicator}
         onUpdateIndicatorSettings={(next) => onUpdatePreferences({ indicatorSettings: next })}
+        liveTick={liveTicks[preferences.activeChartSymbol.toUpperCase()] || liveTicks[preferences.activeChartSymbol] || null}
+        liveFormingEnabled={preferences.liveTickerEnabled}
+        onToggleLiveForming={() => onUpdatePreferences({ liveTickerEnabled: !preferences.liveTickerEnabled })}
+        liveTickIntervalSec={preferences.liveTickIntervalSec}
+        onCycleLiveTickInterval={onCycleTickInterval}
       />
 
       {/* B & F. FII/DII Panel + Rule-Based Market Overview */}
